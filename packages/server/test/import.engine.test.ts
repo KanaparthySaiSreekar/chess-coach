@@ -38,6 +38,7 @@ describe('importing a repertoire (WP 8.7)', () => {
     // smaller budgets than the app's; the gates are the app's
     app.settings.set('content.gateNodes', 1_000_000);
     app.settings.set('repertoire.secondNodes', 2_000_000);
+    app.settings.set('repertoire.closeNodes', 0);
   });
   afterAll(async () => {
     await app.stop();

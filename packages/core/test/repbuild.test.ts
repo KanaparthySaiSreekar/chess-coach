@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   START_FEN,
   buildFromBook,
+  gapWords,
   gateV4Book,
   lineText,
   playLine,
@@ -120,17 +121,60 @@ describe('a repertoire from the book (WP 8.12)', () => {
   it("gate V4 for a book repertoire: a move that is not book fails the line; a reply left unanswered flags the others", async () => {
     const r = await buildFromBook(plan(), deps());
     const all = r.lines.map(() => true);
-    const ok = gateV4Book(r.lines, all, r.positions, { minGames: 25, depth: 3 });
+    const rules = { minGames: 25, depth: 3, flagShare: 5, levelDepth: 3 };
+    const ok = gateV4Book(r.lines, all, r.positions, rules);
     expect(ok.gates.map((g) => g.result)).toEqual(['pass', 'pass', 'pass', 'pass', 'pass']);
     // a move the masters did not play
     const odd = [...r.lines];
     odd[3] = { ...odd[3]!, moves: ['Nf3', 'Nf6', 'g3', 'g6', 'h3'] };
-    const bad = gateV4Book(odd, all, r.positions, { minGames: 25, depth: 3 });
+    const bad = gateV4Book(odd, all, r.positions, rules);
     expect(bad.gates[3]).toMatchObject({ result: 'fail', at: 4 });
     expect(bad.gates[3]!.detail).toMatch(/3\.h3 is not book: the masters played it in 0 games \(the book rule is 25\)/);
     // the 2...Bg4 line left out: the other line through 2.b3 is flagged
-    const missing = gateV4Book(r.lines, [true, false, true, true, true], r.positions, { minGames: 25, depth: 3 });
+    const missing = gateV4Book(r.lines, [true, false, true, true, true], r.positions, rules);
     expect(missing.gates[0]).toMatchObject({ result: 'flag' });
     expect(missing.gates[0]!.detail).toMatch(/after 1\.Nf3 d5 2\.b3: not answered: Bg4/);
+  });
+
+  it('a common reply with no answer is never hidden: named with the reason, and flagged when the book has it (D114)', async () => {
+    const rules = { minGames: 25, depth: 3, flagShare: 5, levelDepth: 3 };
+    const r = await buildFromBook(plan(), deps());
+    const all = r.lines.map(() => true);
+    // at the owner's level 1...e5 (40%) and 1...c5 (30%) are common, but the masters hardly play them: named on the report, no line flagged
+    const root = (c: ReturnType<typeof gateV4Book>) => c.coverage.find((x) => x.at === '1.Nf3')!;
+    const named = gateV4Book(r.lines, all, r.positions, rules);
+    expect(root(named).missing).toEqual([
+      { san: 'e5', share: 40, of: 'level', why: 'not-book' },
+      { san: 'c5', share: 30, of: 'level', why: 'not-book' },
+    ]);
+    expect(root(named).ok).toBe(false);
+    expect(named.gates.every((g) => g.result === 'pass')).toBe(true);
+    expect(gapWords(root(named).missing[0]!, 'book')).toBe('40% of the games at your level; too rare among masters to be book');
+    // past the owner's depth, only the book's gaps count
+    expect(root(gateV4Book(r.lines, all, r.positions, { ...rules, levelDepth: 0 })).missing).toEqual([]);
+    // the engine rejects every answer to 1...Nf6 (300 of 950 book games): the reply is a gap, and the lines through it say so
+    const strict = await buildFromBook(plan(), { ...deps(), sound: async (_f, _u, san) => san !== 'g3' && san !== 'c4' });
+    expect(strict.lines.some((l) => l.moves[1] === 'Nf6')).toBe(false);
+    expect(strict.positions.get(at('Nf3'))!.unanswered).toContainEqual({ uci: 'g8f6', san: 'Nf6', games: 300, share: 31.6, levelShare: 0, why: 'no-answer' });
+    const gap = gateV4Book(strict.lines, strict.lines.map(() => true), strict.positions, rules);
+    // common at the owner's level as well: still a gap of the book past the owner's depth
+    const both = new Map(strict.positions);
+    const p = both.get(at('Nf3'))!;
+    both.set(at('Nf3'), { ...p, unanswered: p.unanswered!.map((u) => ({ ...u, levelShare: 60 })) });
+    const deep = gateV4Book(strict.lines, strict.lines.map(() => true), both, { ...rules, levelDepth: 0 });
+    expect(root(deep).missing).toEqual([{ san: 'Nf6', share: 31.6, of: 'book', why: 'no-answer' }]);
+    expect(gap.gates.map((g) => g.result)).toEqual(strict.lines.map(() => 'flag'));
+    expect(gap.gates[0]!.detail).toContain("after 1.Nf3: not answered: Nf6 (31.6% of the masters' games; no sound answer in the book)");
+  });
+
+  it('asks what players at the owner\'s level reply everywhere, even down a path they hardly play (another order of moves may be common)', async () => {
+    const asked: string[] = [];
+    const d = deps();
+    // 1...b5 is in none of the level\'s games after 1.Nf3, yet the position after 2.e4 is asked about
+    await buildFromBook(plan(), { ...d, level: async (fen) => (asked.push(positionKey(fen)), d.level(fen)) });
+    expect(asked).toContain(at('Nf3 b5 e4'));
+    expect(new Set(asked).size).toBe(asked.length);
+    // a question that cannot be answered stops the build
+    await expect(buildFromBook(plan(), { ...d, level: async () => { throw new Error('no answer'); } })).rejects.toThrow('no answer');
   });
 });

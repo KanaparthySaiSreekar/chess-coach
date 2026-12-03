@@ -7,7 +7,7 @@ import type { PuzzleMove, Rung } from './puzzle.ts';
 import type { ExplorerSource, ExplorerTable } from './explorer.ts';
 import type { LineResult } from './repgames.ts';
 import type { BrowserPosition } from './repbrowser.ts';
-import type { WordsBy } from './repertoire.ts';
+import type { Coverage, MissingReply, WordsBy } from './repertoire.ts';
 import type { EndgameGoal, RandomStart } from './endgame.ts';
 import type { GameSummary } from './games.ts';
 import type { Gauge, Judged } from './labels.ts';
@@ -294,7 +294,7 @@ export type RepBrowserView = {
     live: number;
     waiting: number;
     quarantined: number;
-    positions: Record<string, BrowserPosition & { shares?: Record<string, number>; gap?: { covered: number; missing: { san: string; share: number }[] }; book?: Record<string, number> }>;
+    positions: Record<string, BrowserPosition & { shares?: Record<string, number>; gap?: { covered: number; missing: MissingReply[]; source: Coverage['source'] }; book?: Record<string, number> }>;
     /** its chapters in teaching order (D11): the moves to where each starts, and how its lines stand; `added`: a chapter the masters' games added (not the outline's) */
     chapters?: { name: string; moves: string[]; lines: number; live: number; waiting: number; added?: boolean }[];
     /** built from the book: the rule every move passed (D10) */
@@ -646,7 +646,8 @@ export type RepertoireSummaryView = {
   waiting: number;
   quarantined: number;
   flagged: number;
-  gaps: { at: string; covered: number; missing: { san: string; share: number }[]; source: 'explorer' | 'maia' | 'book' }[];
+  /** the positions where a common reply has no answer, and why */
+  gaps: { at: string; covered: number; missing: MissingReply[]; source: Coverage['source'] }[];
   sample: { id: number; line: string }[];
   /** the gates are running: which one, how far */
   running?: { step: string; done: number; total: number };

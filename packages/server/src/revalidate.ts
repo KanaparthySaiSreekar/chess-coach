@@ -15,6 +15,8 @@ export type GateBasis = {
   secondNodes: number;
   /** the most a repertoire move may lose, in points of winning chances (repertoire.maxDrop) */
   maxDrop: number;
+  /** the search that decides a move close to that limit (repertoire.closeNodes; absent in a basis stored before there was one) */
+  closeNodes?: number;
   thresholds: { inaccuracy: number; mistake: number; blunder: number };
 };
 
@@ -29,6 +31,7 @@ export function basisChanges(before: GateBasis | undefined, now: GateBasis): str
   if (before.nodes !== now.nodes) out.push(`the search that checks content (${n(before.nodes)} → ${n(now.nodes)} nodes)`);
   if (before.secondNodes !== now.secondNodes) out.push(`the second opinion's search (${n(before.secondNodes)} → ${n(now.secondNodes)} nodes)`);
   if (before.maxDrop !== now.maxDrop) out.push(`the most a repertoire move may lose (${before.maxDrop} → ${now.maxDrop} points of winning chances)`);
+  if (before.closeNodes !== undefined && now.closeNodes !== undefined && before.closeNodes !== now.closeNodes) out.push(`the search that decides a close call (${n(before.closeNodes)} → ${n(now.closeNodes)} nodes)`);
   for (const k of ['inaccuracy', 'mistake', 'blunder'] as const) if (before.thresholds[k] !== now.thresholds[k]) out.push(`the ${k} threshold (${before.thresholds[k]} → ${now.thresholds[k]})`);
   return out;
 }

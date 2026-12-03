@@ -8,7 +8,7 @@
 // the newer one ("superseded"). The token goes only to explorer.lichess.org, in the Authorization
 // header; it is never logged. Nothing else about the owner is sent: the position and the filters.
 
-import { positionKey, type RawExplorerAnswer } from '@chess-coach/core';
+import { EXPLORER_MOVES, listsEveryMove, positionKey, type RawExplorerAnswer } from '@chess-coach/core';
 import type { Db } from './db.ts';
 import type { Http } from './importers.ts';
 
@@ -34,12 +34,14 @@ export function explorerKey(q: ExplorerQuery): string {
 }
 
 export function explorerUrl(q: ExplorerQuery): string {
-  if (q.db === 'masters') return `https://explorer.lichess.org/masters?${new URLSearchParams({ fen: q.fen, moves: '12', topGames: '0' })}`;
-  const p = new URLSearchParams({ variant: 'standard', fen: q.fen, speeds: q.speeds.join(','), ratings: q.ratings.join(','), moves: '12', topGames: '0', recentGames: '0' });
+  // every move, not Lichess's usual 12: a move past the twelfth (1.e4 c5 2.Bc4 in the masters' games) read as never played
+  const moves = String(EXPLORER_MOVES);
+  if (q.db === 'masters') return `https://explorer.lichess.org/masters?${new URLSearchParams({ fen: q.fen, moves, topGames: '0' })}`;
+  const p = new URLSearchParams({ variant: 'standard', fen: q.fen, speeds: q.speeds.join(','), ratings: q.ratings.join(','), moves, topGames: '0', recentGames: '0' });
   return `https://explorer.lichess.org/lichess?${p}`;
 }
 
-type Job = { q: ExplorerQuery; key: string; promise: Promise<ExplorerAnswer>; resolve: (a: ExplorerAnswer) => void };
+type Job = { q: ExplorerQuery; key: string; promise: Promise<ExplorerAnswer>; resolve: (a: ExplorerAnswer) => void; batch?: boolean };
 
 export class LichessExplorer {
   private readonly db: Db;
@@ -80,16 +82,17 @@ export class LichessExplorer {
 
   /**
    * The answer for a position. The panel's asks (the default) keep only the newest waiting; a
-   * `batch` ask (a repertoire's gates) waits its turn in order, through a pause too, and is never dropped.
+   * `batch` ask (a repertoire's gates) waits its turn in order, through a pause too, and is never dropped;
+   * it needs every move, so a kept answer that may have been cut short is asked for again.
    */
   async ask(q: ExplorerQuery, opts: { batch?: boolean } = {}): Promise<ExplorerAnswer> {
     const key = explorerKey(q);
     const fresh = this.cached(q);
-    if (fresh) {
+    if (fresh && (!opts.batch || listsEveryMove(fresh))) {
       this.stats.cached++;
       return { ok: true, raw: fresh, cached: true };
     }
-    if (!this.token()) return this.stale(key) ?? { ok: false, why: 'no-token' };
+    if (!this.token()) return this.stale(key, opts.batch) ?? { ok: false, why: 'no-token' };
     if (!opts.batch && this.now() < this.pausedUntil) return this.stale(key) ?? { ok: false, why: 'slow-down' };
     // the same position already on its way, or waiting: share it
     if (this.inFlight?.key === key) return this.inFlight.promise;
@@ -98,9 +101,12 @@ export class LichessExplorer {
     if (queued) return queued.promise;
     let resolve!: (a: ExplorerAnswer) => void;
     const promise = new Promise<ExplorerAnswer>((r) => (resolve = r));
-    const job = { q, key, promise, resolve };
-    if (opts.batch) this.batch.push(job);
-    else {
+    const job: Job = { q, key, promise, resolve, batch: opts.batch };
+    if (opts.batch) {
+      this.batch.push(job);
+      // a terminal job waits for its answer: the pause before it must not let the process end
+      this.timer?.ref?.();
+    } else {
       // only the newest position waits for its turn
       if (this.waiting) {
         this.stats.superseded++;
@@ -129,7 +135,7 @@ export class LichessExplorer {
         this.timer = null;
         this.pump();
       }, wait);
-      this.timer.unref?.();
+      if (!this.batch.length) this.timer.unref?.();
       return;
     }
     const job = this.waiting ?? this.batch.shift()!;
@@ -154,33 +160,35 @@ export class LichessExplorer {
         this.stats.refused++;
         this.pausedUntil = this.now() + PAUSE_MS;
         this.log('the Lichess explorer asked for a pause: not asked again for a minute');
-        return this.stale(job.key) ?? { ok: false, why: 'slow-down' };
+        return this.stale(job.key, job.batch) ?? { ok: false, why: 'slow-down' };
       }
       if (res.status === 401 || res.status === 403) {
         this.stats.errors++;
-        return this.stale(job.key) ?? { ok: false, why: 'bad-token' };
+        return this.stale(job.key, job.batch) ?? { ok: false, why: 'bad-token' };
       }
       if (res.status !== 200) {
         this.stats.errors++;
-        return this.stale(job.key) ?? { ok: false, why: 'unavailable' };
+        return this.stale(job.key, job.batch) ?? { ok: false, why: 'unavailable' };
       }
-      const raw = JSON.parse(await res.text()) as RawExplorerAnswer;
-      if (!raw || !Array.isArray(raw.moves)) {
+      const answer = JSON.parse(await res.text()) as RawExplorerAnswer;
+      if (!answer || !Array.isArray(answer.moves)) {
         this.stats.errors++;
         return { ok: false, why: 'unavailable' };
       }
+      const raw: RawExplorerAnswer = { ...answer, asked: EXPLORER_MOVES };
       this.db.cacheSet('explorer_cache', job.key, JSON.stringify(raw));
       return { ok: true, raw, cached: false };
     } catch (e) {
       this.stats.errors++;
       this.log(`the Lichess explorer could not be reached: ${(e as Error).message}`);
-      return this.stale(job.key) ?? { ok: false, why: 'unavailable' };
+      return this.stale(job.key, job.batch) ?? { ok: false, why: 'unavailable' };
     }
   }
 
-  /** An answer older than a month is still better than none when Lichess cannot be asked. */
-  private stale(key: string): ExplorerAnswer | null {
+  /** An answer older than a month is still better than none when Lichess cannot be asked (for a batch ask, only one that lists every move). */
+  private stale(key: string, batch?: boolean): ExplorerAnswer | null {
     const hit = this.db.cacheGet('explorer_cache', key);
-    return hit ? { ok: true, raw: JSON.parse(hit.value) as RawExplorerAnswer, cached: true } : null;
+    const raw = hit ? (JSON.parse(hit.value) as RawExplorerAnswer) : null;
+    return raw && (!batch || listsEveryMove(raw)) ? { ok: true, raw, cached: true } : null;
   }
 }

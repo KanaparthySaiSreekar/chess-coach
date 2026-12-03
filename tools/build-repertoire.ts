@@ -12,7 +12,7 @@
 
 import path from 'node:path';
 import { readFileSync } from 'node:fs';
-import { EXPLORER_SPEEDS, REPLY_FLOOR, buildProfile, compileLadder, depthFor, levelBuckets, type ConceptLadderFile, type VocabularyLevel } from '@chess-coach/core';
+import { EXPLORER_SPEEDS, REPLY_FLOOR, buildProfile, compileLadder, depthFor, gapWords, levelBuckets, type ConceptLadderFile, type VocabularyLevel } from '@chess-coach/core';
 import { levelReplies, mastersBook, otherJob, outlineFiles } from '../packages/server/src/book.ts';
 import { config } from '../packages/server/src/config.ts';
 import { ContentDesk } from '../packages/server/src/content-desk.ts';
@@ -127,6 +127,8 @@ const reps = new RepertoireService({
     nodes: settings.get<number>('content.gateNodes'),
     secondNodes: settings.get<number>('repertoire.secondNodes'),
     maxDrop: settings.get<number>('repertoire.maxDrop'),
+    closeNodes: settings.get<number>('repertoire.closeNodes'),
+    closeMargin: settings.get<number>('repertoire.closeMargin'),
     minCovered: settings.get<number>('repertoire.minCovered'),
     flagShare: settings.get<number>('repertoire.flagShare'),
     depthMoves: depth === 'auto' ? depthFor(band?.band) : Number(depth),
@@ -183,6 +185,10 @@ try {
     const rep = r.report;
     console.log(`\n${rep.name}: ${rep.lines} lines in ${minutes()}: ${rep.quarantined} in quarantine, ${rep.verified} waiting for your approval, ${rep.live} live, ${rep.flagged} flagged.`);
     console.log(`the book: ${r.plan.built.prepared} positions prepared${r.plan.built.cut !== null ? `; positions met in under ${r.plan.built.cut.toFixed(2)}% of the masters' games were left out for the ${budget}-line budget` : '; the book ran out before the budget'}`);
+    const gaps = rep.coverage.flatMap((g) => g.missing.map((m) => `after ${g.at}: ${m.san} (${gapWords(m, g.source)})`));
+    console.log(`common replies with no answer: ${gaps.length}${gaps.length ? ' (all named on the review screen)' : ''}`);
+    for (const g of gaps.slice(0, 12)) console.log(`  · ${g}`);
+    if (gaps.length > 12) console.log(`  … and ${gaps.length - 12} more`);
     console.log('\nchapters:');
     for (const c of r.plan.built.chapters) console.log(`  ${String(c.lines).padStart(4)}  ${c.name}${c.auto ? '  (not in the outline)' : ''}`);
     if (r.plan.built.notes.length) {

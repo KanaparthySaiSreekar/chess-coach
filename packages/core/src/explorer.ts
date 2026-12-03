@@ -31,7 +31,20 @@ const GUESS_FLOOR = 0.02;
 /** One move as Lichess's explorer sends it. */
 export type RawExplorerMove = { uci: string; san: string; white: number; draws: number; black: number; averageRating?: number; opening?: { eco: string; name: string } | null };
 /** Lichess's answer for one position (the lichess and masters databases share this shape). */
-export type RawExplorerAnswer = { white: number; draws: number; black: number; moves: RawExplorerMove[]; opening?: { eco: string; name: string } | null };
+/** `asked`: how many moves were asked for (the app's own note on a kept answer; absent on those kept before it was written down, which asked for 12). */
+export type RawExplorerAnswer = { white: number; draws: number; black: number; moves: RawExplorerMove[]; opening?: { eco: string; name: string } | null; asked?: number };
+
+/** How many moves are asked for: every move played, in practice (the count of a move left out reads as no games at all). */
+export const EXPLORER_MOVES = 60;
+
+/** How many moves the page's table lists (the most played). */
+export const EXPLORER_SHOWN = 12;
+
+/** Does an answer list every move played there? One cut at the number asked for may leave moves out. */
+export function listsEveryMove(raw: RawExplorerAnswer): boolean {
+  const asked = raw.asked ?? 12;
+  return asked >= EXPLORER_MOVES || raw.moves.length < asked;
+}
 
 export type ExplorerRow = {
   san: string;

@@ -267,7 +267,7 @@
     {
      "id": "G.italian.F11",
      "type": "good_move",
-     "text": "{m:O-O} is also a good move for you: no material changes hands. Why: it castles: your king gets safer and the rook comes into play; it adds a defender to your pawn on {sq:f2}."
+     "text": "{m:O-O} is also a good move for you: no material changes hands. Why: it castles: your king gets safer and the rook comes into play."
     },
     {
      "id": "G.italian.F12",
@@ -1594,7 +1594,7 @@
     {
      "id": "G.castled.F13",
      "type": "safe",
-     "text": "Their last move {m:O-O@G.castled.F13} was a good, safe move for them: no material changes hands. Why: it castles: their king gets safer and the rook comes into play; it adds a defender to their pawn on {sq:f7}."
+     "text": "Their last move {m:O-O@G.castled.F13} was a good, safe move for them: no material changes hands. Why: it castles: their king gets safer and the rook comes into play."
     }
    ]
   },
@@ -1828,7 +1828,7 @@
     {
      "id": "G.qe6.F13",
      "type": "loses_material",
-     "text": "Their last move {m:Qe6@G.qe6.F13} was a mistake by them: you win a queen for a bishop after {m:Bxe6@G.qe6.F13}. They were already losing before it, so the winning chances hardly change, but the material still goes. What it does manage: it adds a defender to their pawn on {sq:e5}."
+     "text": "Their last move {m:Qe6@G.qe6.F13} was a mistake by them: you win a queen for a bishop after {m:Bxe6@G.qe6.F13}. They were already losing before it, so the winning chances hardly change, but the material still goes."
     },
     {
      "id": "G.qe6.F14",
@@ -1962,7 +1962,7 @@
     {
      "id": "G.qe6-own.F13",
      "type": "graded",
-     "text": "Your last move {m:Qe6@G.qe6-own.F13} was a mistake: you lose a queen for a bishop after {m:Bxe6@G.qe6-own.F13}. You were already losing before it, so the winning chances hardly change, but the material still goes. What it does manage: it adds a defender to your pawn on {sq:e5}."
+     "text": "Your last move {m:Qe6@G.qe6-own.F13} was a mistake: you lose a queen for a bishop after {m:Bxe6@G.qe6-own.F13}. You were already losing before it, so the winning chances hardly change, but the material still goes."
     },
     {
      "id": "G.qe6-own.F14",

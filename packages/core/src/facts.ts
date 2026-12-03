@@ -266,7 +266,7 @@ export function forkOf(fenBefore: string, san: string): { piece: PieceRef; targe
 
 // ---------------------------------------------------------------- what a move does (checked reasons)
 
-export type ReasonTag = 'mate' | 'check' | 'answers_check' | 'captures' | 'promotes' | 'castles' | 'saves' | 'defends' | 'guards' | 'stops_threat' | 'attacks' | 'develops' | 'centre';
+export type ReasonTag = 'mate' | 'check' | 'answers_check' | 'captures' | 'promotes' | 'castles' | 'saves' | 'defends' | 'guards' | 'stops_threat' | 'attacks' | 'exposes' | 'develops' | 'centre';
 export type Reason = { tag: ReasonTag; text: string };
 
 /**
@@ -311,7 +311,9 @@ export function moveReasons(fenBefore: string, san: string, owner: Color, threat
     if (attacksSquare(after, toSq, sq)) guarded.push({ square: makeSquare(sq), role: piece.role, color: piece.color });
   }
   if (guarded.length && !out.some((r) => r.tag === 'defends')) {
-    const underFire = guarded.find((g) => attackersOf(after, parseSquare(g.square)!, opposite(mover)).length > 0);
+    // "adds a defender" only where it defended nothing before: a queen that steps along the line it already guarded on adds none
+    const fromSq = parseSquare(info.from)!;
+    const underFire = guarded.find((g) => !attacksSquare(pos, fromSq, parseSquare(g.square)!) && attackersOf(after, parseSquare(g.square)!, opposite(mover)).length > 0);
     out.push({ tag: 'guards', text: underFire ? `it adds a defender to ${my} ${underFire.role} on ${tok.sq(underFire.square)}` : '' });
   }
 
@@ -334,7 +336,15 @@ export function moveReasons(fenBefore: string, san: string, owner: Color, threat
   if (passAfter) {
     const winnableBefore = new Set(capturables(pos).filter((c) => c.net > 0).map((c) => c.piece.square));
     const target = capturables(mustPosition(passAfter)).find((c) => c.net > 0 && !winnableBefore.has(c.piece.square));
-    if (target) out.push({ tag: 'attacks', text: `it attacks ${opp} ${target.piece.role} on ${tok.sq(target.piece.square)}` });
+    if (target) {
+      // a piece of the mover's that did not attack it before does now; else it can only be taken because something else
+      // changed (its defender is pinned, or gone), and saying the move "attacks" it would be wrong
+      const sq = parseSquare(target.piece.square)!;
+      const before = new Set(attackersOf(pos, sq, mover).map((a) => a.square));
+      const fresh = attackersOf(after, sq, mover).some((a) => !before.has(a.square === info.to ? info.from : a.square));
+      const what = `${opp} ${target.piece.role} on ${tok.sq(target.piece.square)}`;
+      out.push(fresh ? { tag: 'attacks', text: `it attacks ${what}` } : { tag: 'exposes', text: `it means ${what} can now be taken` });
+    }
   }
 
   // opening principles

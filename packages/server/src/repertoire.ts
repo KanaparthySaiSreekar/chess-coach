@@ -6,7 +6,9 @@
 //
 //   V1  legality, line by line (code)
 //   V2  each of my moves loses at most `maxDrop` points of winning chances against the engine's
-//       choice, and gives nothing away by force (the engine, `nodes`; graded like the move labels)
+//       choice, and gives nothing away by force (the engine, `nodes`; graded like the move labels).
+//       A drop within `closeMargin` points of the limit, on either side, is a close call: a longer
+//       search (`closeNodes`) decides it
 //   V5  no position where the repertoire plays two different moves (code; only lines that passed
 //       V1 and V2 set the move, so a bad line never makes a good one fail)
 //   V4  the replies covered are the ones players at the owner's level play (the explorer, Maia as
@@ -42,11 +44,13 @@ import {
   quarantineReasons,
   repertoireLines,
   repliesToPrepare,
+  sanToMove,
   seedMoves,
   spotCheckSample,
   statusAfter,
   uciToMove,
   validateSay,
+  wordsFromFacts,
   type BookBuildResult,
   type BookTable,
   type BuildPosition,
@@ -77,6 +81,10 @@ export type RepertoireOptions = {
   secondNodes: number;
   /** V2: the most a move of mine may lose against the engine's choice, in points of winning chances (4) */
   maxDrop: number;
+  /** V2: the longer search that decides a drop close to the limit (60M nodes; 0 or absent: off) */
+  closeNodes?: number;
+  /** V2: how close to the limit that is, in points, on either side (1.5) */
+  closeMargin?: number;
   /** V4: the share of the replies at the owner's level the lines must cover at each opponent position (85%) */
   minCovered: number;
   /** V4: an uncovered reply this common is named (5%) */
@@ -158,7 +166,12 @@ export type BookRequest = {
   progress?: (p: { lines: number; prepared: number; waiting: number; budget: number }) => void;
 };
 
-type Graded = { g: GradeResult | null; san: string };
+type Graded = { g: GradeResult | null; nodes: number; san: string };
+
+/** V2's rule for a move of mine: more than `maxDrop` points lost, or something given away by force. */
+function unsound(g: GradeResult | null, o: { maxDrop: number }): boolean {
+  return !g || g.drop > o.maxDrop || !!g.floor || g.cls === 'mistake' || g.cls === 'blunder';
+}
 
 /**
  * Does a line's words belong on the worksheet? Every line still in, one the owner kept with a note, and
@@ -184,7 +197,7 @@ export class RepertoireService {
   /** the masters' games at a position (the book, WP 8.12) */
   private readonly book?: (fen: string) => Promise<BookTable | null>;
   /** what players at the owner's level reply, from counted games only (a book build takes those that are book too) */
-  private readonly level: (fen: string, hint: { games?: number }) => Promise<ReplySource | null>;
+  private readonly level: (fen: string) => Promise<ReplySource | null>;
   /** the opening's name along a line, from the book of names */
   private readonly openingName?: (fens: string[]) => string | undefined;
 
@@ -194,7 +207,7 @@ export class RepertoireService {
     replies: (fen: string) => Promise<ReplySource | null>;
     human?: (fen: string) => Promise<{ uci: string; p: number }[] | null>;
     book?: (fen: string) => Promise<BookTable | null>;
-    level?: (fen: string, hint: { games?: number }) => Promise<ReplySource | null>;
+    level?: (fen: string) => Promise<ReplySource | null>;
     openingName?: (fens: string[]) => string | undefined;
     words?: { facts: FactService; ladder?: ConceptLadder; vocabulary: () => VocabularyLevel };
     options: () => RepertoireOptions;
@@ -231,7 +244,6 @@ export class RepertoireService {
     const existing = this.db.repertoireByOutline(outline.id);
     const id = existing ?? this.db.addRepertoire({ name: outline.name, colour: outline.colour, source, licence: 'project', level: b.level });
     if (!existing) this.db.setRepertoirePlan(id, { plan: null, outline: outline.id });
-    const v2bad = (g: GradeResult | null) => !g || g.drop > o.maxDrop || !!g.floor || g.cls === 'mistake' || g.cls === 'blunder';
     const v7bad = (g: GradeResult | null) => !g || g.cls === 'mistake' || g.cls === 'blunder';
     let result: BookBuildResult;
     try {
@@ -239,10 +251,10 @@ export class RepertoireService {
         { colour: outline.colour, depth: b.depth, budget: b.budget, minGames: b.minGames, bookRule: b.bookRule, levelRule: b.levelRule, outline, outlineReach: b.outlineReach, batch: b.batch ?? 8 },
         {
           book: this.book,
-          level: (fen, hint) => this.level(fen, hint),
+          level: (fen) => this.level(fen),
           sound: async (fen, uci, san) => {
             const colour = mustPosition(fen).turn;
-            if (v2bad(await this.grade(fen, uci, san, colour, o.nodes, o))) return false;
+            if (unsound((await this.judge(fen, uci, san, colour, o)).g, o)) return false;
             return !v7bad(await this.grade(fen, uci, san, colour, o.secondNodes, o));
           },
           punish: (fen, uci, san) => this.isMistake(fen, uci, san, o),
@@ -312,7 +324,8 @@ export class RepertoireService {
       }
     }
     if (fresh.length) this.db.setRepBook(id, fresh.map((p) => ({ key: p.key, data: p })));
-    return gateV4Book(lines, kept, stored, { minGames: plan.minGames, depth: plan.depth });
+    const o = this.options();
+    return gateV4Book(lines, kept, stored, { minGames: plan.minGames, depth: plan.depth, flagShare: o.flagShare, levelDepth: o.depthMoves });
   }
 
   /** A move of mine graded at a node budget: the engine's best first, then the move itself when it is not the best (the same searches the gates make, so they are worked out once). */
@@ -321,6 +334,16 @@ export class RepertoireService {
     const best = before.lines[0];
     const played = best && best.pv[0] === uci ? best : (await this.engine.analyse({ fen, nodes, multipv: 1, searchmoves: [uci], pool: 'analysis' })).lines[0];
     return best && played ? gradeMove({ fenBefore: fen, san, evalBefore: { fen, lines: [best] }, playedLine: played, you, thresholds: o.thresholds }) : null;
+  }
+
+  /**
+   * V2's verdict on a move of mine: graded at `nodes`, and when its drop is close to the limit, again by
+   * the longer search, whose verdict stands (which one it was is said with a failure).
+   */
+  private async judge(fen: string, uci: string, san: string, you: Color, o: RepertoireOptions): Promise<{ g: GradeResult | null; nodes: number }> {
+    const g = await this.grade(fen, uci, san, you, o.nodes, o);
+    if (!g || !o.closeNodes || o.closeNodes <= o.nodes || g.floor || g.cls === 'mistake' || g.cls === 'blunder' || Math.abs(g.drop - o.maxDrop) > (o.closeMargin ?? 1.5)) return { g, nodes: o.nodes };
+    return { g: await this.grade(fen, uci, san, you, o.closeNodes, o), nodes: o.closeNodes };
   }
 
   /** A PGN as a new repertoire for one side: every line through the gates, stored with its status; the report kept with the repertoire. */
@@ -530,6 +553,40 @@ export class RepertoireService {
     return out;
   }
 
+  /**
+   * The words phrased by code from the app's own reasons (core/repwords.ts), written again for every
+   * position that has none or has only such words; what Claude or the owner wrote stays. A position
+   * whose facts give no reason is left without words.
+   */
+  async writeFromFacts(id: number): Promise<({ ok: true; report: RepertoireReport; unknown: string[]; written: number; changed: number; empty: number }) | { ok: false; reason: string }> {
+    const texts = this.db.repTexts(id);
+    // how many different moves of theirs lead to each position
+    const lasts = new Map<string, Set<string>>();
+    for (const item of this.db.repertoireItems<RepLine>(id)) {
+      const { steps } = lineSteps(item.body);
+      for (const [k, s] of steps.entries()) {
+        const prev = steps[k - 1];
+        if (!s.mine || !prev || prev.mine) continue;
+        const key = positionKey(s.fenBefore);
+        lasts.set(key, (lasts.get(key) ?? new Set()).add(prev.uci));
+      }
+    }
+    const entries: { key: string; why?: string; idea?: string }[] = [];
+    let written = 0;
+    let empty = 0;
+    for (const e of await this.worksheet(id)) {
+      const t = texts.get(e.key);
+      const has = t?.uci === mustUci(e.fen, e.move) && (t.why || t.idea);
+      if (has && t.by !== 'facts') continue;
+      const w = wordsFromFacts(e, lasts.get(e.key)?.size ?? 0);
+      if (w.why || w.idea) written++;
+      else empty++;
+      if ((has ? t.why : undefined) !== w.why || (has ? t.idea : undefined) !== w.idea || (t && !has)) entries.push({ key: e.key, ...w });
+    }
+    const r = await this.setWords(id, entries, { by: 'facts' });
+    return r.ok ? { ...r, written, changed: entries.length, empty } : r;
+  }
+
   /** A repertoire's chapters with how far their words are written (the positions of mine on lines still in). */
   wordsByChapter(id: number): { chapter: string; lines: number; positions: number; written: number }[] {
     const texts = this.db.repTexts(id);
@@ -643,7 +700,6 @@ export class RepertoireService {
   /** My move in a position: the seed's when it is sound, else the sound move people at the owner's level choose most often. */
   private async chooseMine(fen: string, seed: { uci: string; san: string } | undefined, o: RepertoireOptions): Promise<{ uci: string; san: string } | null> {
     const pos = mustPosition(fen);
-    const unsound = (g: GradeResult | null) => !g || g.drop > o.maxDrop || !!g.floor || g.cls === 'mistake' || g.cls === 'blunder';
     const ev = await this.engine.analyse({ fen, nodes: o.nodes, multipv: 4, pool: 'analysis' });
     const best = ev.lines[0];
     if (!best) return null;
@@ -651,13 +707,13 @@ export class RepertoireService {
       const line = ev.lines.find((l) => l.pv[0] === uci) ?? (await this.engine.analyse({ fen, nodes: o.nodes, multipv: 1, searchmoves: [uci], pool: 'analysis' })).lines[0];
       return line ? gradeMove({ fenBefore: fen, san, evalBefore: { fen, lines: [best] }, playedLine: line, you: pos.turn, thresholds: o.thresholds }) : null;
     };
-    if (seed && !unsound(await grade(seed.uci, seed.san))) return seed;
+    if (seed && !unsound(await grade(seed.uci, seed.san), o)) return seed;
     const sound: { uci: string; san: string }[] = [];
     for (const l of ev.lines) {
       const m = uciToMove(pos, l.pv[0]!);
       if (!m) continue;
       const san = describeMove(pos, m).san;
-      if (!unsound(await grade(l.pv[0]!, san))) sound.push({ uci: l.pv[0]!, san });
+      if (!unsound(await grade(l.pv[0]!, san), o)) sound.push({ uci: l.pv[0]!, san });
     }
     if (!sound.length) return null;
     const probs = await this.human(fen).catch(() => null);
@@ -746,7 +802,7 @@ export class RepertoireService {
     const legal = v1.map((g) => g.result === 'pass');
 
     // V2: each distinct move of mine is searched once, however many lines share it
-    const v2 = await this.soundness(lines, legal, o.nodes, o, (g) => !!g && (g.drop > o.maxDrop || !!g.floor || g.cls === 'mistake' || g.cls === 'blunder'), 'V2', (done, of) => progress('V2', done, of));
+    const v2 = await this.soundness(lines, legal, (fen, uci, san, colour) => this.judge(fen, uci, san, colour, o), (g) => unsound(g, o), 'V2', (done, of) => progress('V2', done, of));
     const sound = legal.map((ok, i) => ok && v2[i]!.result === 'pass');
 
     // V5 across the lines
@@ -771,11 +827,11 @@ export class RepertoireService {
         progress('V4', ++done, spots.size);
       }
     })();
-    const v7Run = this.soundness(lines, kept, o.secondNodes, o, (g) => !!g && (g.cls === 'mistake' || g.cls === 'blunder'), 'V7', (done, of) => progress('V7', done, of));
+    const v7Run = this.soundness(lines, kept, async (fen, uci, san, colour) => ({ g: await this.grade(fen, uci, san, colour, o.secondNodes, o), nodes: o.secondNodes }), (g) => !!g && (g.cls === 'mistake' || g.cls === 'blunder'), 'V7', (done, of) => progress('V7', done, of));
     const [, v7] = await Promise.all([v4Run, v7Run]);
     const v3 = await this.wordsGate(id, lines, kept);
 
-    const engine = `${this.engine.signature}, ${o.nodes} nodes (V2), ${o.secondNodes} nodes (V7)`;
+    const engine = `${this.engine.signature}, ${o.nodes} nodes (V2${o.closeNodes ? `; ${o.closeNodes} for a close call` : ''}), ${o.secondNodes} nodes (V7)`;
     const notRun = (gate: GateId, why: string): GateResult => ({ gate, result: 'n/a', detail: `not run: ${why}` });
     const before = new Map(this.db.repertoireItems<RepLine>(id).map((x) => [x.key, x]));
     const items: (ContentItem<RepLine> & { key: string })[] = lines.map((line, i) => {
@@ -852,10 +908,10 @@ export class RepertoireService {
   }
 
   /**
-   * V2 or V7: grade each distinct move of mine on the lines that count, at a node budget, and fail a
+   * V2 or V7: grade each distinct move of mine on the lines that count, and fail a
    * line at its first move that `bad` rejects. Moves shared by several lines are searched once.
    */
-  private async soundness(lines: RepLine[], counts: boolean[], nodes: number, o: RepertoireOptions, bad: (g: GradeResult | null) => boolean, gate: 'V2' | 'V7', progress: (done: number, of: number) => void): Promise<GateResult[]> {
+  private async soundness(lines: RepLine[], counts: boolean[], judge: (fen: string, uci: string, san: string, colour: Color) => Promise<{ g: GradeResult | null; nodes: number }>, bad: (g: GradeResult | null) => boolean, gate: 'V2' | 'V7', progress: (done: number, of: number) => void): Promise<GateResult[]> {
     const jobs = new Map<string, { fen: string; uci: string; san: string; colour: Color }>();
     const perLine = lines.map((line, i) => {
       if (!counts[i]) return [];
@@ -872,11 +928,7 @@ export class RepertoireService {
     progress(0, jobs.size);
     await Promise.all(
       [...jobs].map(async ([key, j]) => {
-        const before = await this.engine.analyse({ fen: j.fen, nodes, multipv: 1, pool: 'analysis' });
-        const best = before.lines[0];
-        const played = best && best.pv[0] === j.uci ? best : (await this.engine.analyse({ fen: j.fen, nodes, multipv: 1, searchmoves: [j.uci], pool: 'analysis' })).lines[0];
-        const g = best && played ? gradeMove({ fenBefore: j.fen, san: j.san, evalBefore: { fen: j.fen, lines: [best] }, playedLine: played, you: j.colour, thresholds: o.thresholds }) : null;
-        graded.set(key, { g, san: j.san });
+        graded.set(key, { ...(await judge(j.fen, j.uci, j.san, j.colour)), san: j.san });
         progress(++done, jobs.size);
       }),
     );
@@ -887,7 +939,7 @@ export class RepertoireService {
         if (!r.g) return { gate, result: 'fail', detail: `the engine gave no line for ${r.san} after ${lineText(line.startFen, line.moves, index)}`, at: index };
         if (bad(r.g)) {
           const what = r.g.lost ?? (gate === 'V2' ? `it loses ${Math.round(r.g.drop)} points of winning chances` : `a deeper search calls it a ${r.g.cls}`);
-          return { gate, result: 'fail', detail: `${lineText(line.startFen, line.moves, index + 1)}: ${r.san} is not sound (${what}); the engine plays ${r.g.best} here (${nodes.toLocaleString('en-US')} nodes)`, at: index };
+          return { gate, result: 'fail', detail: `${lineText(line.startFen, line.moves, index + 1)}: ${r.san} is not sound (${what}); the engine plays ${r.g.best} here (${r.nodes.toLocaleString('en-US')} nodes)`, at: index };
         }
       }
       return { gate, result: 'pass' };
@@ -898,6 +950,11 @@ export class RepertoireService {
 function fenAfter(fen: string, uci: string): string {
   const pos = mustPosition(fen);
   return describeMove(pos, uciToMove(pos, uci)!).fenAfter;
+}
+
+function mustUci(fen: string, san: string): string {
+  const pos = mustPosition(fen);
+  return describeMove(pos, sanToMove(pos, san)!).uci;
 }
 
 function isUnder(file: string, dir: string): boolean {

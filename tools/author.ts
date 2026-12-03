@@ -8,6 +8,10 @@
 //        [--depth N]                                may state (printed, or written to the file to fill in);
 //                                                   one chapter, only the positions still without words,
 //                                                   only my first N moves of each line
+//   node tools/author.ts facts <id>                 write the words phrased by code from the app's own
+//                                                   reasons, for every position without words or with only
+//                                                   such words (after a rebuild, or when a reason's wording
+//                                                   changed); what Claude or the owner wrote stays
 //   node tools/author.ts apply <id> <file.json>     keep the words written in the file; V3 checks every
 //        [--full]                                   sentence, on the lines through those positions (every
 //        [--by claude|facts|owner]                  gate on every line with --full); --by says who wrote them
@@ -47,12 +51,12 @@ const full = option('--full') !== undefined;
 const byText = option('--by');
 const [command, idText, file] = argv;
 const usage = () => {
-  console.error('usage: node tools/author.ts list | chapters <id> | sheet <id> [file.json] [--chapter "<name>"] [--missing] [--depth N] | apply <id> <file.json> [--full] [--by claude|facts|owner]');
+  console.error('usage: node tools/author.ts list | chapters <id> | sheet <id> [file.json] [--chapter "<name>"] [--missing] [--depth N] | facts <id> | apply <id> <file.json> [--full] [--by claude|facts|owner]');
   process.exit(1);
 };
 if (byText !== undefined && byText !== 'claude' && byText !== 'facts' && byText !== 'owner') usage();
 const by = (byText || undefined) as 'claude' | 'facts' | 'owner' | undefined;
-if (!command || !['list', 'chapters', 'sheet', 'apply'].includes(command)) usage();
+if (!command || !['list', 'chapters', 'sheet', 'facts', 'apply'].includes(command)) usage();
 
 const dbFile = path.join(config.dataDir, 'chess-coach.sqlite');
 const db = new Db(dbFile);
@@ -100,6 +104,8 @@ const reps = new RepertoireService({
     nodes: settings.get<number>('content.gateNodes'),
     secondNodes: settings.get<number>('repertoire.secondNodes'),
     maxDrop: settings.get<number>('repertoire.maxDrop'),
+    closeNodes: settings.get<number>('repertoire.closeNodes'),
+    closeMargin: settings.get<number>('repertoire.closeMargin'),
     minCovered: settings.get<number>('repertoire.minCovered'),
     flagShare: settings.get<number>('repertoire.flagShare'),
     depthMoves: depth === 'auto' ? depthFor(band?.band) : Number(depth),
@@ -132,13 +138,13 @@ if (command === 'chapters') {
     }
   }
 } else {
-  const entries = JSON.parse(readFileSync(file!, 'utf8')) as { key: string; why?: string; idea?: string }[];
-  const r = await reps.setWords(id, entries, { full, by });
+  const r = command === 'facts' ? await reps.writeFromFacts(id) : await reps.setWords(id, JSON.parse(readFileSync(file!, 'utf8')) as { key: string; why?: string; idea?: string }[], { full, by });
   process.stderr.write('\n');
   if (!r.ok) {
     console.error(r.reason);
     exit = 1;
   } else {
+    if ('written' in r) console.log(`${r.written} positions with words from the facts (${r.changed} changed), ${r.empty} whose facts give no reason.`);
     if (r.unknown.length) console.log(`${r.unknown.length} entries are not positions of mine in this repertoire (left out).`);
     const words = r.report.quarantine.filter((q) => q.reasons.some((x) => x.startsWith('V3')));
     console.log(words.length ? `The words failed at ${words.length} ${words.length === 1 ? 'line' : 'lines'}:` : 'Every sentence passed V3.');

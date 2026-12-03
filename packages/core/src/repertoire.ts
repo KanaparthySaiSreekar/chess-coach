@@ -286,7 +286,21 @@ export function opponentSpots(lines: readonly RepLine[], counts: readonly boolea
   return spots;
 }
 
-export type Coverage = { at: string; fen: string; source: ReplySource['source'] | 'book'; games?: number; covered: number; missing: { san: string; share: number }[]; ok: boolean };
+export type Coverage = { at: string; fen: string; source: ReplySource['source'] | 'book'; games?: number; covered: number; missing: MissingReply[]; ok: boolean };
+
+/**
+ * A reply with no answer. From a repertoire built from the book: whose games the share is of, and why it
+ * has none ('no-answer': no move of mine after it is both book and sound; 'not-book': the masters hardly play it).
+ */
+export type MissingReply = { san: string; share: number; of?: 'book' | 'level'; why?: 'no-answer' | 'not-book' };
+
+/** A missing reply's share and reason, in words: "18% of the masters' games; no sound answer in the book". */
+export function gapWords(m: MissingReply, source: Coverage['source']): string {
+  const of = m.of ?? (source === 'book' ? 'book' : undefined);
+  const whose = of === 'book' ? " of the masters' games" : of === 'level' ? ' of the games at your level' : '';
+  const why = m.why === 'no-answer' ? '; no sound answer in the book' : m.why === 'not-book' ? '; too rare among masters to be book' : '';
+  return `${m.share}%${whose}${why}`;
+}
 
 /** How much of what players at the owner's level reply the repertoire covers here, and the common replies it leaves out. */
 export function coverageOf(spot: OpponentSpot, replies: ReplySource, opts: { minCovered: number; flagShare: number }): Coverage {

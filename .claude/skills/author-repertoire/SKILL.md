@@ -34,6 +34,8 @@ facts give no reason, write less, or nothing: an empty idea is fine; an invented
    every gate on every line). The words are recorded as **written by Claude** (D13: the page says who
    wrote them); words phrased word for word from the facts' "Why:" by a script go in with `--by facts`,
    the owner's own with `--by owner`.
+   For those, `node tools/author.ts facts <id>` does the whole job by code: it writes every position with no
+   words or only such words, and runs V3.
 5. Read what failed: `the why "{m:Nf3} forks…": …` names the sentence and the rule. Rewrite it from the
    facts and apply again, until it prints `Every sentence passed V3.`
 

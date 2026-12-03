@@ -980,6 +980,7 @@ describe('the page in a browser', () => {
     // quicker budgets than the app's for the test; the gates themselves are the app's
     await app.onClientMessage(quiet, { type: 'setting', key: 'content.gateNodes', value: 1_000_000 });
     await app.onClientMessage(quiet, { type: 'setting', key: 'repertoire.secondNodes', value: 2_000_000 });
+    await app.onClientMessage(quiet, { type: 'setting', key: 'repertoire.closeNodes', value: 0 });
     const report = await app.repertoires.importPgn(TEST_REPERTOIRE, { name: 'Test White', colour: 'white', source: 'file:test-repertoire.pgn#1', licence: 'own', level: '400–700' });
     expect(report.quarantined).toBe(3);
     await menu('Game', 'Review content…');
@@ -1042,6 +1043,7 @@ describe('the page in a browser', () => {
     await page.keyboard.press('Escape');
     await app.onClientMessage(quiet, { type: 'setting', key: 'content.gateNodes', value: 5_000_000 });
     await app.onClientMessage(quiet, { type: 'setting', key: 'repertoire.secondNodes', value: 20_000_000 });
+    await app.onClientMessage(quiet, { type: 'setting', key: 'repertoire.closeNodes', value: 60_000_000 });
   });
 
   it('the Openings tab: a repertoire walked move by move, its replies and gaps (D9)', async () => {
@@ -1123,6 +1125,7 @@ describe('the page in a browser', () => {
   it('chapters: approved one at a time, walked to on the Openings tab, drilled alone; then the repertoire removed (D11, WP 8.13–8.15)', async () => {
     await app.onClientMessage(quiet, { type: 'setting', key: 'content.gateNodes', value: 1_000_000 });
     await app.onClientMessage(quiet, { type: 'setting', key: 'repertoire.secondNodes', value: 2_000_000 });
+    await app.onClientMessage(quiet, { type: 'setting', key: 'repertoire.closeNodes', value: 0 });
     const pgn = '[Event "Two: Against 1...d5"]\n[ChapterName "Against 1...d5"]\n[Orientation "white"]\n\n1. Nf3 d5 2. b3 Nf6 3. Bb2 *\n\n[Event "Two: Against 1...Nf6"]\n[ChapterName "Against 1...Nf6"]\n[Orientation "white"]\n\n1. Nf3 Nf6 2. b3 g6 3. Bb2 *';
     const report = await app.repertoires.importPgn(pgn, { name: 'Two chapters', colour: 'white', source: 'file:two.pgn#1', licence: 'own', level: '400–700' });
     expect(report.quarantined).toBe(0);
@@ -1164,6 +1167,7 @@ describe('the page in a browser', () => {
     await page.keyboard.press('Escape');
     await app.onClientMessage(quiet, { type: 'setting', key: 'content.gateNodes', value: 5_000_000 });
     await app.onClientMessage(quiet, { type: 'setting', key: 'repertoire.secondNodes', value: 20_000_000 });
+    await app.onClientMessage(quiet, { type: 'setting', key: 'repertoire.closeNodes', value: 60_000_000 });
   });
 
   it('the Endgames tab: the ladder, a position played against the tablebases, the move that kept it (F2)', async () => {

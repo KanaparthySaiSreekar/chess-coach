@@ -37,6 +37,7 @@ export * from './trap.ts';
 export * from './repgames.ts';
 export * from './material.ts';
 export * from './repbrowser.ts';
+export * from './repwords.ts';
 export * from './endgame.ts';
 export * from './speech.ts';
 export * from './protocol.ts';

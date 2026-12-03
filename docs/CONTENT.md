@@ -108,7 +108,7 @@ not supported.
 | Gate | Checks | Starting threshold |
 |---|---|---|
 | **V1 Legality** | Every position is valid; every move is legal in order; the PGN survives export and re-import unchanged | exact |
-| **V2 Engine soundness** | *Repertoire:* each of my moves keeps the position and loses no material by force. *Puzzles:* the solution is the only good move, or every good move is accepted. *Lessons and traps:* every stated fact is asserted by machine | My move drops ≤ 4 points of winning chances at 5M nodes · solution beats the second-best by ≥ 0.7 on Lichess's −1…+1 scale (their rule) · a mate-in-one accepts every mating move |
+| **V2 Engine soundness** | *Repertoire:* each of my moves keeps the position and loses no material by force. *Puzzles:* the solution is the only good move, or every good move is accepted. *Lessons and traps:* every stated fact is asserted by machine | My move drops ≤ 4 points of winning chances at 5M nodes (a drop within 1.5 points of the limit is searched again at 60M, and that verdict stands: D114) · solution beats the second-best by ≥ 0.7 on Lichess's −1…+1 scale (their rule) · a mate-in-one accepts every mating move |
 | **V3 Text claims** | Every explanation passes the same validator as live coach messages ([ARCHITECTURE §9](ARCHITECTURE.md#9-the-validator)) | all rules pass |
 | **V4 Human reality** | The opponent replies covered are the ones players at the owner's level actually play | ≥ 85% of games covered at each opponent position; any uncovered reply with ≥ 5% share is flagged |
 | **V5 Consistency** | No position with two different prescribed moves; no dangling or duplicate lines; depth within the level's cap | exact |
@@ -156,6 +156,19 @@ not book); and at every opponent's position within the build's depth, the replie
 all be answered by some line, or the line is flagged. The rule is the builder's own (`repliesToPrepare`),
 so a reply left out on purpose (too rare in the book) is not a gap. A position the build never saw (a
 line the owner fixed) is asked of the book then and kept.
+
+**No gap is hidden (TRACKER D114).** A reply the build asked for and could not answer used to leave the
+list of replies asked for, so V4 reported none. The build now keeps it with the reason (`Unanswered`,
+in `rep_book`), and V4 names it when it is played in `repertoire.flagShare` % (5) or more of the games:
+*no sound answer in the book* (no move of mine is both book and sound): the lines through it are flagged;
+*too rare among masters to be book* (players at the owner's level play it, within the depth the owner
+drills): named on the report, no line flagged, since no line can be at fault for it. A reply answered by
+another order of moves is not a gap. The review screen counts them and lists them.
+
+**V2's close calls (TRACKER D114).** A move whose drop at 5M nodes is within `repertoire.closeMargin` (1.5)
+points of the 4-point limit, above or below, is searched again at `repertoire.closeNodes` (60M; 0 turns
+it off), and the longer search decides. The check of 2026-12-03 found four moves that passed at 5M and cost
+4.1 to 5.8 points at 60M. The builder chooses my moves by the same judgement.
 
 **As built for endgame positions (F2, built early, TRACKER D84).** `content/endgames.json` holds the
 topics in the ladder's order and the positions, each with its goal (`mate`, `promote` or `draw`) and a
@@ -329,12 +342,19 @@ The defaults (settings): `repertoire.bookMinGames` 25 (the owner's), `repertoire
 `repertoire.buildDepth` 12 (the drill still stops at the owner's level), `repertoire.bookCovered` 90,
 `repertoire.bookFloor` 1, `repertoire.outlineReach` 2. The book is the explorer's `masters` database at
 its pace (D45), every answer kept; a question that cannot be answered stops the build (it is never read
-as "the book ends here"), and running it again replays what was kept. Built again, the repertoire keeps
+as "the book ends here"), and running it again replays what was kept. The explorer is asked for **every** move
+(60; Lichess gives 12 unless asked, and a 13th read as never played: 1.e4 c5 2.Bc4), and what players at the
+owner's level reply is asked at every opponent position, however rarely the path to it is played, since another
+order of moves may reach it often (TRACKER D114). Built again, the repertoire keeps
 its id, words and drill history; lines no longer built are removed and logged.
 
 **The words (WP 8.6, TRACKER D77):** the why of each of my moves and the opponent's idea are kept per
 position (`rep_positions`), written from the facts with the `author-repertoire` skill
-(`tools/author.ts`), and checked sentence by sentence by V3.
+(`tools/author.ts`), and checked sentence by sentence by V3. Words phrased word for word from the facts
+(`core/repwords.ts`, TRACKER D99, D114) are written by `tools/author.ts facts <id>`: every position with no
+words or only such words, again after a rebuild or when a reason's wording changes. What Claude or the owner
+wrote is never touched. A reason says only what the move changes: *adds a defender* when the piece defended
+nothing there before, *attacks* when a piece attacks it that did not before (else: *it means their pawn can now be taken*).
 
 **As built (WP 8.8, TRACKER D79):** the cards are content items of type `opening` made from the live
 lines (`core/opening.ts`), one per repertoire and position, down to the owner's depth. Since WP 8.14

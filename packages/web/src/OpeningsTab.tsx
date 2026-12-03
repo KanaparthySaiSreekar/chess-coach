@@ -6,7 +6,7 @@
 
 import { Fragment, useEffect, useState } from 'react';
 import { BookOpen, ChevronLeft, ChevronsLeft, ClipboardCheck, Clock3, Cpu, ListOrdered, Swords, Upload, Users, type LucideIcon } from 'lucide-react';
-import { START_FEN, playLine, positionKey, type Color, type MoveFrom, type RepBrowserView, type Shape } from '@chess-coach/core';
+import { START_FEN, gapWords, playLine, positionKey, type Color, type MoveFrom, type RepBrowserView, type Shape } from '@chess-coach/core';
 import { Board } from './Board.tsx';
 import { OpeningCoach, askCoach } from './OpeningCoach.tsx';
 import { OpeningPanels, WORDS_BY } from './Openings.tsx';
@@ -302,7 +302,7 @@ export function OpeningsTab({ s, onReview }: { s: Store; onReview: () => void })
                 </div>
                 {at.gap && (
                   <p className="rep-gap">
-                    Not prepared{at.gap.missing.length ? `: ${at.gap.missing.map((m) => `${m.san} (${m.share}%)`).join(', ')}` : ''}. Your lines cover {at.gap.covered}% of {rep.book ? "the masters' games" : 'what players at your level play'} here.
+                    Not prepared{at.gap.missing.length ? `: ${at.gap.missing.map((m) => `${m.san} (${gapWords(m, at.gap!.source)})`).join(', ')}` : ''}. Your lines cover {at.gap.covered}% of {rep.book ? "the masters' games" : 'what players at your level play'} here.
                   </p>
                 )}
               </div>

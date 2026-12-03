@@ -8,7 +8,7 @@ import { createHash } from 'node:crypto';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { REPLY_FLOOR, readExplorer, readOutline, type BookTable, type Color, type Outline, type ReplySource } from '@chess-coach/core';
-import type { LichessExplorer } from './explorer.ts';
+import type { ExplorerAnswer, ExplorerQuery, LichessExplorer } from './explorer.ts';
 import type { BookRequest } from './repertoire.ts';
 import type { Settings } from './settings.ts';
 
@@ -63,28 +63,33 @@ export function outlineFiles(dir: string): OutlineEntry[] {
     });
 }
 
+/** A question that must be answered: Lichess busy or the line down for a moment, it is asked again a few times before giving up. */
+async function askPatiently(explorer: LichessExplorer, q: ExplorerQuery): Promise<ExplorerAnswer> {
+  let r = await explorer.ask(q, { batch: true });
+  for (let tries = 0; !r.ok && (r.why === 'unavailable' || r.why === 'slow-down') && tries < 5; tries++) {
+    await new Promise((resolve) => setTimeout(resolve, 30_000 * (tries + 1)));
+    r = await explorer.ask(q, { batch: true });
+  }
+  return r;
+}
+
 /** The masters' games at a position, from the explorer (kept). A question that cannot be answered throws: it is not "the book ends here". */
 export function mastersBook(explorer: LichessExplorer): (fen: string) => Promise<BookTable | null> {
   return async (fen) => {
-    let r = await explorer.ask({ db: 'masters', fen, ratings: [], speeds: [] }, { batch: true });
-    // Lichess busy or the line down for a moment: wait and ask again, a few times, before giving up
-    for (let tries = 0; !r.ok && (r.why === 'unavailable' || r.why === 'slow-down') && tries < 5; tries++) {
-      await new Promise((resolve) => setTimeout(resolve, 30_000 * (tries + 1)));
-      r = await explorer.ask({ db: 'masters', fen, ratings: [], speeds: [] }, { batch: true });
-    }
+    const r = await askPatiently(explorer, { db: 'masters', fen, ratings: [], speeds: [] });
     if (!r.ok) throw new Error(`the masters' games could not be asked for (${r.why}); run the build again later: what was asked is kept`);
     const t = readExplorer(fen, r.raw);
     return t ? { games: t.games, moves: t.rows.map((x) => ({ uci: x.uci, san: x.san, games: x.games })) } : { games: 0, moves: [] };
   };
 }
 
-/** What players at the owner's level reply, from counted games only (20 or more); null when the explorer cannot say. */
-export function levelReplies(explorer: LichessExplorer, query: (fen: string) => { ratings: readonly number[]; speeds: readonly string[] }): (fen: string, hint: { games?: number }) => Promise<ReplySource | null> {
-  return async (fen, hint) => {
-    if (hint.games !== undefined && hint.games < 20) return null;
+/** What players at the owner's level reply, from counted games only (null under 20 of them). A question that cannot be answered throws: it is not "nobody plays here". */
+export function levelReplies(explorer: LichessExplorer, query: (fen: string) => { ratings: readonly number[]; speeds: readonly string[] }): (fen: string) => Promise<ReplySource | null> {
+  return async (fen) => {
     const q = query(fen);
-    const r = await explorer.ask({ db: 'lichess', fen, ratings: q.ratings, speeds: q.speeds }, { batch: true });
-    const t = r.ok ? readExplorer(fen, r.raw) : null;
+    const r = await askPatiently(explorer, { db: 'lichess', fen, ratings: q.ratings, speeds: q.speeds });
+    if (!r.ok) throw new Error(`the games at your level could not be asked for (${r.why}); run the build again later: what was asked is kept`);
+    const t = readExplorer(fen, r.raw);
     return t && t.games >= 20 ? { source: 'explorer', games: t.games, replies: t.rows.map((x) => ({ uci: x.uci, san: x.san, share: x.share, games: x.games })) } : null;
   };
 }

@@ -84,6 +84,8 @@ if (repAt >= 0) {
       nodes: settings.get<number>('content.gateNodes'),
       secondNodes: settings.get<number>('repertoire.secondNodes'),
       maxDrop: settings.get<number>('repertoire.maxDrop'),
+      closeNodes: settings.get<number>('repertoire.closeNodes'),
+      closeMargin: settings.get<number>('repertoire.closeMargin'),
       minCovered: settings.get<number>('repertoire.minCovered'),
       flagShare: settings.get<number>('repertoire.flagShare'),
       depthMoves: depth === 'auto' ? depthFor(band?.band) : Number(depth),

@@ -154,7 +154,7 @@ export class SafetyTrainer {
     if (hit && this.found.includes(hit)) note = { san: hit.san, text: 'is on your list already.', good: true };
     else if (hit) {
       this.found.push(hit);
-      note = { san: hit.san, text: hit.check && hit.capture ? 'is a capture with check.' : hit.check ? 'is a check.' : hit.capture ? 'is a capture.' : `is a threat: it attacks ${plainText(hit.attacks ?? 'something of yours')}.`, good: true };
+      note = { san: hit.san, text: hit.check && hit.capture ? 'is a capture with check.' : hit.check ? 'is a check.' : hit.capture ? 'is a capture.' : hit.exposes && hit.attacks ? `is a threat: ${plainText(hit.attacks)} can now be taken.` : `is a threat: it attacks ${plainText(hit.attacks ?? 'something of yours')}.`, good: true };
     } else {
       const pos = parsePosition(list.fen);
       const legal = pos ? legalMoves(pos).find((m) => m.from === from && m.to === to) : undefined;

@@ -3,7 +3,7 @@
   "name": "Black: the Accelerated Dragon and the King's Indian",
   "colour": "black",
   "listBy": "claude",
-  "about": "The owner's choice of Black opening (TRACKER Q18, 2026-11-17): the King's Indian and the Sicilian; asked which Sicilian, the Accelerated Dragon (2...Nc6 and an early ...g6, the King's Indian's bishop on g7); asked what against White's other first moves, the King's Indian setup (...Nf6, ...g6, ...Bg7, ...O-O, ...d6). Where the masters' usual move would leave that setup the setup's move is used (the owner's rule, D97): 3...g6 after 2.Nf3 Nc6 3.Nc3 (masters 4,142 games to 4,305 for 3...e5), and 1...c5 against 1.Nc3 (into the Closed Sicilian). The chapter list was drawn up by Claude from those choices, not taken from a course; every move in it is checked against the masters' games (at least 25). The chapters name the owner's moves and the White moves the owner wants a chapter for; moves only. Everything past them comes from the Lichess masters database (every move played in at least the book rule's number of games), checked by the engine.",
+  "about": "The owner's choice of Black opening (TRACKER Q18, 2026-11-17): the King's Indian and the Sicilian; asked which Sicilian, the Accelerated Dragon (2...Nc6 and an early ...g6, the King's Indian's bishop on g7); asked what against White's other first moves, the King's Indian setup (...Nf6, ...g6, ...Bg7, ...O-O, ...d6). Where the masters' usual move would leave that setup the setup's move is used (the owner's rule, D97): 3...g6 after 2.Nf3 Nc6 3.Nc3 (masters 4,142 games to 4,305 for 3...e5), and 1...c5 against 1.Nc3 (into the Closed Sicilian). 2.Bc4 after 1.e4 c5 has a chapter of its own (TRACKER D114): rare among masters (163 games), it is what one player in five at the owner's level plays. The chapter list was drawn up by Claude from those choices, not taken from a course; every move in it is checked against the masters' games (at least 25). The chapters name the owner's moves and the White moves the owner wants a chapter for; moves only. Everything past them comes from the Lichess masters database (every move played in at least the book rule's number of games), checked by the engine.",
   "chapters": [
     { "moves": "1. e4 c5 2. Nf3 Nc6 3. d4 cxd4 4. Nxd4 g6 5. c4", "name": "Accelerated Dragon: the Maróczy Bind (5.c4)" },
     { "moves": "1. e4 c5 2. Nf3 Nc6 3. d4 cxd4 4. Nxd4 g6 5. Nc3", "name": "Accelerated Dragon: 5.Nc3" },
@@ -17,6 +17,7 @@
     { "moves": "1. e4 c5 2. c3", "name": "The Alapin (2.c3)" },
     { "moves": "1. e4 c5 2. d4", "name": "The Smith-Morra and 2.d4" },
     { "moves": "1. e4 c5 2. f4", "name": "The Grand Prix with 2.f4" },
+    { "moves": "1. e4 c5 2. Bc4", "name": "The Bowdler Attack (2.Bc4)" },
     { "moves": "1. e4 c5", "name": "1.e4 c5: White's other 2nd moves" },
 
     { "moves": "1. d4 Nf6 2. c4 g6 3. Nc3 Bg7 4. e4 d6 5. Nf3 O-O 6. Be2", "name": "King's Indian: the Classical (6.Be2)" },

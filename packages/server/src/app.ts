@@ -14,6 +14,7 @@ import {
   demoFen,
   describeMove,
   EXPLORER_LAST_MOVE,
+  EXPLORER_SHOWN,
   EXPLORER_SPEEDS,
   bucketsText,
   explorerCovers,
@@ -24,7 +25,9 @@ import {
   myGamesTable,
   readExplorer,
   speedsText,
+  type Coverage,
   type ExplorerSource,
+  type ExplorerTable,
   type ExplorerView,
   type MyGame,
   type MyGamesIndex,
@@ -476,7 +479,7 @@ export class App {
       human: async (fen) => (await this.maiaGuess(fen))?.table.rows.map((r) => ({ uci: r.uci, p: r.share / 100 })) ?? null,
       // the book (WP 8.12): the masters' games, and the replies at the owner's level that are book too
       book: (fen) => mastersBook(this.explorer)(fen),
-      level: (fen, hint) => levelReplies(this.explorer, (f) => this.explorerQuery('level', f))(fen, hint),
+      level: (fen) => levelReplies(this.explorer, (f) => this.explorerQuery('level', f))(fen),
       openingName: (fens) => this.book.lookup(fens)?.name,
       words: { facts: this.facts, ladder: this.concepts, vocabulary: () => this.settings.get<VocabularyLevel>('coach.vocabulary') },
       dataDir: opts.dataDir,
@@ -487,6 +490,8 @@ export class App {
           nodes: this.settings.get<number>('content.gateNodes'),
           secondNodes: this.settings.get<number>('repertoire.secondNodes'),
           maxDrop: this.settings.get<number>('repertoire.maxDrop'),
+          closeNodes: this.settings.get<number>('repertoire.closeNodes'),
+          closeMargin: this.settings.get<number>('repertoire.closeMargin'),
           minCovered: this.settings.get<number>('repertoire.minCovered'),
           flagShare: this.settings.get<number>('repertoire.flagShare'),
           depthMoves: depth === 'auto' ? depthFor(this.library.profile().band?.band) : Number(depth),
@@ -683,7 +688,7 @@ export class App {
     }
     this.settings.onChange((key) => {
       // a budget or a threshold the content checks rest on: check the content again, once the owner has stopped changing it
-      if (this.contentChecks && (key === 'content.gateNodes' || key === 'repertoire.secondNodes' || key === 'repertoire.maxDrop' || key.startsWith('grading.'))) {
+      if (this.contentChecks && (key === 'content.gateNodes' || key === 'repertoire.secondNodes' || key === 'repertoire.maxDrop' || key === 'repertoire.closeNodes' || key.startsWith('grading.'))) {
         if (this.revalidateTimer) clearTimeout(this.revalidateTimer);
         this.revalidateTimer = setTimeout(() => {
           this.revalidateTimer = null;
@@ -782,6 +787,7 @@ export class App {
       nodes: this.settings.get<number>('content.gateNodes'),
       secondNodes: this.settings.get<number>('repertoire.secondNodes'),
       maxDrop: this.settings.get<number>('repertoire.maxDrop'),
+      closeNodes: this.settings.get<number>('repertoire.closeNodes'),
       thresholds: this.thresholds(),
     };
   }
@@ -1006,14 +1012,14 @@ export class App {
     if (!explorerCovers(fen)) return send({ about, state: 'none', note: `The explorer is for the opening: it is not asked past move ${EXPLORER_LAST_MOVE}.` });
     const kept = this.explorer.cached(q);
     if (kept) {
-      const table = readExplorer(fen, kept);
+      const table = shownTable(readExplorer(fen, kept));
       return send(table?.games ? { about, state: 'ready', table } : { about, state: 'none', note: 'No games reached this position.' });
     }
     send({ about, state: 'loading' });
     const r = await this.explorer.ask(q);
     if (seq !== this.explorerSeq) return;
     if (r.ok) {
-      const table = readExplorer(fen, r.raw);
+      const table = shownTable(readExplorer(fen, r.raw));
       return send(table?.games ? { about, state: 'ready', table } : { about, state: 'none', note: 'No games reached this position.' });
     }
     if (r.why === 'superseded') return;
@@ -3059,10 +3065,10 @@ export class App {
         shown.map((x) => ({ body: x.body, waiting: x.status !== 'live' })),
         this.db.repTexts(r.id),
       ) as RepBrowserView['repertoires'][number]['positions'];
-      const report = this.db.repertoire(r.id)?.report as { coverage?: { fen: string; covered: number; missing: { san: string; share: number }[]; ok: boolean }[] } | undefined;
+      const report = this.db.repertoire(r.id)?.report as { coverage?: Coverage[] } | undefined;
       for (const c of report?.coverage ?? []) {
         const at = positions[positionKey(c.fen)];
-        if (at && !c.ok) at.gap = { covered: c.covered, missing: c.missing };
+        if (at && !c.ok) at.gap = { covered: c.covered, missing: c.missing, source: c.source };
       }
       for (const [key, at] of Object.entries(positions)) {
         if (!at.replies?.length) continue;
@@ -4293,6 +4299,11 @@ export function shapesForFact(fact: Fact, visible: ReturnType<typeof mustPositio
     }
   }
   return out;
+}
+
+/** The explorer's table as the page lists it: the most played moves (every one is counted for the repertoire). */
+function shownTable(t: ExplorerTable | null): ExplorerTable | null {
+  return t && { ...t, rows: t.rows.slice(0, EXPLORER_SHOWN) };
 }
 
 function validSquare(sq: string): boolean {

@@ -36,9 +36,10 @@ export type SafetyItem = {
 
 /**
  * One of the opponent's checks, captures or threats after the move being judged; `attacks` says what a
- * threat goes after, in the app's words ("your knight on {sq:c3}").
+ * threat goes after, in the app's words ("your knight on {sq:c3}"); `exposes`: the move does not attack it
+ * itself, but it can now be taken (its defender is pinned, say).
  */
-export type SafetyReply = { san: string; from: string; to: string; check: boolean; capture: boolean; threat?: boolean; attacks?: string };
+export type SafetyReply = { san: string; from: string; to: string; check: boolean; capture: boolean; threat?: boolean; attacks?: string; exposes?: boolean };
 
 /**
  * The position after the move being judged, and every check and capture the opponent then has
@@ -60,10 +61,10 @@ export function forcingReplies(fen: string, san: string, opts: { threats?: boole
       continue;
     }
     if (!opts.threats) continue;
-    const attack = moveReasons(info.fenAfter, m.san, pos.turn).find((r) => r.tag === 'attacks');
+    const attack = moveReasons(info.fenAfter, m.san, pos.turn).find((r) => r.tag === 'attacks' || r.tag === 'exposes');
     if (!attack) continue;
     seen.add(m.from + m.to);
-    replies.push({ san: m.san, from: m.from, to: m.to, check: false, capture: false, threat: true, attacks: attack.text.replace(/^it attacks /, '') });
+    replies.push({ san: m.san, from: m.from, to: m.to, check: false, capture: false, threat: true, attacks: attack.text.replace(/^it attacks |^it means | can now be taken$/g, ''), ...(attack.tag === 'exposes' ? { exposes: true } : {}) });
   }
   return { fen: info.fenAfter, lastMove: [info.from, info.to], replies };
 }

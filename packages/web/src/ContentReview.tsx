@@ -4,7 +4,7 @@
 // a note; what passed is approved, a repertoire's lines at once after the spot check.
 
 import { useEffect, useMemo, useState } from 'react';
-import type { Color, ContentRowView, GateId, OutlineView, RepertoireSummaryView } from '@chess-coach/core';
+import { gapWords, type Color, type ContentRowView, type GateId, type OutlineView, type RepertoireSummaryView } from '@chess-coach/core';
 import { send, useStore } from './store.ts';
 import { Segmented, Sheet } from './ui.tsx';
 
@@ -27,6 +27,7 @@ const STEP_WORDS: Record<string, string> = { build: 'the positions to prepare', 
 function RepertoireCard({ r, onShow }: { r: RepertoireSummaryView; onShow: (id: number) => void }) {
   const [removing, setRemoving] = useState(false);
   const building = r.running?.step === 'build';
+  const unanswered = r.gaps.reduce((n, g) => n + g.missing.length, 0);
   return (
     <section className="rep-card" aria-label={`Repertoire ${r.name}`}>
       <header className="rep-head">
@@ -40,6 +41,7 @@ function RepertoireCard({ r, onShow }: { r: RepertoireSummaryView; onShow: (id: 
         <span>{r.waiting} waiting for you</span>
         <span className={r.quarantined ? 'bad' : ''}>{r.quarantined} in quarantine</span>
         {r.flagged > 0 && <span>{r.flagged} with a gap</span>}
+        {unanswered > 0 && <span>{unanswered === 1 ? '1 common reply' : `${unanswered} common replies`} with no answer</span>}
       </p>
       {r.built && (
         <p className="muted rep-built">
@@ -105,17 +107,17 @@ function RepertoireCard({ r, onShow }: { r: RepertoireSummaryView; onShow: (id: 
         </details>
       )}
       {r.gaps.length > 0 && (
-        <div className="rep-gaps">
-          <h4>{r.gaps.some((g) => g.source === 'book') ? 'Book replies with no answer prepared' : 'Replies at your level with no answer prepared'}</h4>
+        <details className="rep-gaps" open={r.gaps.length <= 8}>
+          <summary>Common replies with no answer prepared ({unanswered})</summary>
           <ul>
             {r.gaps.map((g) => (
               <li key={g.at}>
                 After <strong>{g.at}</strong>: {g.covered}% covered{g.source === 'maia' ? " (Maia's guess)" : g.source === 'book' ? " (of the masters' games)" : ''}
-                {g.missing.length > 0 && <>; no answer to {g.missing.map((m) => `${m.san} (${m.share}%)`).join(', ')}</>}
+                {g.missing.length > 0 && <>; no answer to {g.missing.map((m) => `${m.san} (${gapWords(m, g.source)})`).join(', ')}</>}
               </li>
             ))}
           </ul>
-        </div>
+        </details>
       )}
       {r.waiting > 0 && (
         <div className="rep-sample">
