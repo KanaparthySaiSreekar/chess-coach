@@ -5,7 +5,7 @@
 
 import { useEffect, useState } from 'react';
 import { RefreshCw, ShieldCheck, Trash2 } from 'lucide-react';
-import { isUndated, type AccountView, type GameSummary, type Measure, type SkillProfile } from '@chess-coach/core';
+import { isUndated, playedHere, type AccountView, type GameSummary, type Measure, type SkillProfile } from '@chess-coach/core';
 import { send, type Store } from './store.ts';
 import { Segmented } from './ui.tsx';
 import { RepStats } from './RepGame.tsx';
@@ -161,6 +161,7 @@ function Row({ g }: { g: GameSummary }) {
   const outcome = g.outcome ? OUTCOME[g.outcome] : g.result === '1/2-1/2' ? 'Draw' : g.result;
   const how = ENDING[g.ending];
   const moves = Math.ceil(g.plies / 2);
+  const here = playedHere(g);
   return (
     <li className={`game-row ${g.outcome ?? 'other'}`}>
       <button className="game-open" onClick={() => send({ type: 'library', action: 'open', id: g.id })} title="Open this game on the analysis board">
@@ -175,11 +176,11 @@ function Row({ g }: { g: GameSummary }) {
         </span>
         <span className="game-opening muted">{g.opening ?? ''}</span>
         <span className="game-speed">
-          {[SPEED[g.timeClass], g.timeControl].filter(Boolean).join(' · ')}
-          {!g.rated && <span className="muted"> · casual</span>}
+          {[here && g.timeClass === 'daily' ? '' : SPEED[g.timeClass], g.timeControl].filter(Boolean).join(' · ')}
+          {!g.rated && !here && <span className="muted"> · casual</span>}
         </span>
         <span className="game-meta muted">
-          {moves} {moves === 1 ? 'move' : 'moves'} · {SITE[g.site]} · {day(g.playedAt)}
+          {moves} {moves === 1 ? 'move' : 'moves'} · {here ? 'Played here' : SITE[g.site]} · {day(g.playedAt)}
         </span>
       </button>
       {confirm ? (

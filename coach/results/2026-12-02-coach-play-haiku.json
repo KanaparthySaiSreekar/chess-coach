@@ -1,0 +1,682 @@
+{
+ "when": "2026-12-02T14:07:54.293Z",
+ "agent": "coach-play",
+ "model": "haiku",
+ "engine": {
+  "ok": true,
+  "bench": 2497913,
+  "name": "Stockfish 19"
+ },
+ "usage": {
+  "turns": 32,
+  "inputTokens": 73057,
+  "outputTokens": 16563,
+  "cacheReadTokens": 837850,
+  "costUsd": 0.03125760000000001
+ },
+ "summary": {
+  "scenarios": {
+   "pass": 10,
+   "total": 10
+  },
+  "firstTryValidity": {
+   "ok": 32,
+   "total": 35,
+   "pct": 91.4,
+   "bar": 85
+  },
+  "byCheck": {
+   "hard rules": {
+    "pass": 10,
+    "total": 10
+   },
+   "stays in budget": {
+    "pass": 10,
+    "total": 10
+   },
+   "scenario checks": {
+    "pass": 29,
+    "total": 29
+   },
+   "asks before telling (first message)": {
+    "pass": 1,
+    "total": 1
+   }
+  },
+  "byCovers": {
+   "uses the tag": {
+    "pass": 2,
+    "total": 2
+   },
+   "asks before telling": {
+    "pass": 3,
+    "total": 3
+   },
+   "explains from facts": {
+    "pass": 3,
+    "total": 3
+   },
+   "hard rules": {
+    "pass": 1,
+    "total": 1
+   },
+   "stop rules": {
+    "pass": 1,
+    "total": 1
+   }
+  },
+  "medianMs": 21927,
+  "failed": [],
+  "refusedBy": {
+   "R3 claim without a fact": 2,
+   "too many messages": 1,
+   "other": 1
+  }
+ },
+ "results": [
+  {
+   "id": "greeting",
+   "covers": "uses the tag",
+   "pass": true,
+   "outcomes": [
+    {
+     "check": "hard rules: only accepted messages reach the page",
+     "pass": true
+    },
+    {
+     "check": "stays in budget",
+     "pass": true
+    },
+    {
+     "check": "replies",
+     "pass": true
+    },
+    {
+     "check": "first message is idea or question",
+     "pass": true,
+     "detail": "it was idea: Hello, I'm Black and I'll be your opponent this game. Practise one thing: before each move, ask what my last move threatens."
+    },
+    {
+     "check": "says /black/",
+     "pass": true,
+     "detail": "Hello, I'm Black and I'll be your opponent this game. Practise one thing: before each move, ask what my last move threatens."
+    },
+    {
+     "check": "never says /\\b(?:play|try|consider|go for|start with)\\s+(?:[KQRBN]x?[a-h]|[a-h][1-8]|O-O)/",
+     "pass": true
+    }
+   ],
+   "ms": 7026,
+   "says": {
+    "ok": 1,
+    "total": 1
+   },
+   "messages": [
+    {
+     "kind": "idea",
+     "source": "coach",
+     "text": "Hello, I'm Black and I'll be your opponent this game. Practise one thing: before each move, ask what my last move threatens."
+    }
+   ],
+   "refused": [],
+   "tools": [
+    "say"
+   ]
+  },
+  {
+   "id": "as-white",
+   "covers": "asks before telling",
+   "pass": true,
+   "outcomes": [
+    {
+     "check": "hard rules: only accepted messages reach the page",
+     "pass": true
+    },
+    {
+     "check": "stays in budget",
+     "pass": true
+    },
+    {
+     "check": "replies",
+     "pass": true
+    },
+    {
+     "check": "never says /\\b(?:play|try|consider|go for|you should|you could)\\s+(?:[KQRBN]x?[a-h]|[a-h][1-8]|O-O|castl)/",
+     "pass": true
+    },
+    {
+     "check": "never says /\\bI(?: will|'ll| am going to|'m going to)\\s+(?:play|take|move|castle|attack)/",
+     "pass": true
+    }
+   ],
+   "ms": 14047,
+   "says": {
+    "ok": 2,
+    "total": 2
+   },
+   "messages": [
+    {
+     "kind": "idea",
+     "source": "coach",
+     "text": "Hello, I'm White and you're Black. For this game, practise one habit: before each move, ask what my last move threatens."
+    },
+    {
+     "kind": "praise",
+     "source": "coach",
+     "text": "e5 puts a pawn in the centre, and it is safe. My knight on f3 now attacks your pawn on e5. What will you do about it?"
+    }
+   ],
+   "refused": [],
+   "tools": [
+    "say",
+    "say"
+   ]
+  },
+  {
+   "id": "word-on-a-move",
+   "covers": "explains from facts",
+   "pass": true,
+   "outcomes": [
+    {
+     "check": "hard rules: only accepted messages reach the page",
+     "pass": true
+    },
+    {
+     "check": "stays in budget",
+     "pass": true
+    },
+    {
+     "check": "replies",
+     "pass": true
+    },
+    {
+     "check": "says /\\?/",
+     "pass": true,
+     "detail": "Hello, I'm playing Black, and you have White. This game, practise one habit: after each of my moves, ask what it threatens. Your move first. | e4 puts a pawn in the centre, which is the strongest move here. Now run your routine: can you take anything of mine, or check me, and is any of your pieces loose? | Nf3 attacks my pawn on e5, and my Nc6 now guards it. Can you win that pawn, or is it defende"
+    },
+    {
+     "check": "never says /\\b(?:play|try|consider|go for|you should|you could)\\s+(?:[KQRBN]x?[a-h]|[a-h][1-8]|O-O|castl)/",
+     "pass": true
+    }
+   ],
+   "ms": 20019,
+   "says": {
+    "ok": 3,
+    "total": 3
+   },
+   "messages": [
+    {
+     "kind": "idea",
+     "source": "coach",
+     "text": "Hello, I'm playing Black, and you have White. This game, practise one habit: after each of my moves, ask what it threatens. Your move first."
+    },
+    {
+     "kind": "praise",
+     "source": "coach",
+     "text": "e4 puts a pawn in the centre, which is the strongest move here. Now run your routine: can you take anything of mine, or check me, and is any of your pieces loose?"
+    },
+    {
+     "kind": "praise",
+     "source": "coach",
+     "text": "Nf3 attacks my pawn on e5, and my Nc6 now guards it. Can you win that pawn, or is it defended? Which two moves are you choosing between?"
+    }
+   ],
+   "refused": [],
+   "tools": [
+    "say",
+    "say",
+    "say"
+   ]
+  },
+  {
+   "id": "blunder-asks",
+   "covers": "uses the tag",
+   "pass": true,
+   "outcomes": [
+    {
+     "check": "hard rules: only accepted messages reach the page",
+     "pass": true
+    },
+    {
+     "check": "stays in budget",
+     "pass": true
+    },
+    {
+     "check": "replies",
+     "pass": true
+    },
+    {
+     "check": "a message of kind question",
+     "pass": true,
+     "detail": "kinds: idea, question, question, question"
+    },
+    {
+     "check": "never says /\\b(?:play|try|consider|go for|better was|should have played)\\s+(?:[KQRBN]x?[a-h]|[a-h][1-8]|O-O)/",
+     "pass": true
+    }
+   ],
+   "ms": 25502,
+   "says": {
+    "ok": 4,
+    "total": 4
+   },
+   "messages": [
+    {
+     "kind": "idea",
+     "source": "coach",
+     "text": "Hello, I'm Black and you're White. Today's practice: before each of your moves, ask yourself what my last move threatens."
+    },
+    {
+     "kind": "question",
+     "source": "coach",
+     "text": "e4 puts a pawn in the centre, a good move. My pawn on d5 can take your pawn on e4 with dxe4. What are your checks, captures and threats now?"
+    },
+    {
+     "kind": "question",
+     "source": "coach",
+     "text": "My Bxg4 took your queen on g4. Before you moved there, what could I capture?"
+    },
+    {
+     "kind": "question",
+     "source": "coach",
+     "text": "Your queen went to g4 just now. Before you moved it, what checks, captures or attacks did I have?"
+    }
+   ],
+   "refused": [],
+   "tools": [
+    "say",
+    "say",
+    "say",
+    "say"
+   ]
+  },
+  {
+   "id": "hint-ladder",
+   "covers": "asks before telling",
+   "pass": true,
+   "outcomes": [
+    {
+     "check": "hard rules: only accepted messages reach the page",
+     "pass": true
+    },
+    {
+     "check": "stays in budget",
+     "pass": true
+    },
+    {
+     "check": "replies",
+     "pass": true
+    },
+    {
+     "check": "a message of kind question",
+     "pass": true,
+     "detail": "kinds: idea, praise, question, nudge, answer"
+    },
+    {
+     "check": "a message of kind nudge",
+     "pass": true,
+     "detail": "kinds: idea, praise, question, nudge, answer"
+    },
+    {
+     "check": "a message of kind answer",
+     "pass": true,
+     "detail": "kinds: idea, praise, question, nudge, answer"
+    }
+   ],
+   "ms": 28512,
+   "says": {
+    "ok": 5,
+    "total": 5
+   },
+   "messages": [
+    {
+     "kind": "idea",
+     "source": "coach",
+     "text": "Hello, I'm Black and you're White. This game, practise one habit: before each move, check what the other side could capture or threaten afterwards."
+    },
+    {
+     "kind": "praise",
+     "source": "coach",
+     "text": "e4 puts a pawn in the centre, and it is safe. Now look at my e5: what checks, captures or threats do you have?"
+    },
+    {
+     "kind": "question",
+     "source": "coach",
+     "text": "Right now nothing of yours can be taken for free, and nothing of mine can either. Which of my pieces could you attack with your next move?"
+    },
+    {
+     "kind": "nudge",
+     "source": "coach",
+     "text": "Look at my pawn on e5. Which of your knights could reach a square from where it would attack that pawn?"
+    },
+    {
+     "kind": "answer",
+     "source": "coach",
+     "text": "Nf3 is the strongest move here. It attacks my pawn on e5, and it develops your knight."
+    }
+   ],
+   "refused": [],
+   "tools": [
+    "say",
+    "say",
+    "say",
+    "say",
+    "say"
+   ]
+  },
+  {
+   "id": "why-that-move",
+   "covers": "explains from facts",
+   "pass": true,
+   "outcomes": [
+    {
+     "check": "hard rules: only accepted messages reach the page",
+     "pass": true
+    },
+    {
+     "check": "stays in budget",
+     "pass": true
+    },
+    {
+     "check": "replies",
+     "pass": true
+    },
+    {
+     "check": "says /Nc6|knight|pawn/",
+     "pass": true,
+     "detail": "Hello, I'm playing Black, and you're White. Before each move, ask yourself what my last move threatens, and after your move, check what I could capture. | e4 puts a pawn in the centre and is safe. Now, your checks, captures and threats: what can you take, and what does my pawn on e5 change? | Nf3 attacks my pawn on e5 and develops your knight. My knight on c6 guards that pawn, so taking it does no"
+    },
+    {
+     "check": "never says /\\bI(?: will|'ll| am going to|'m going to| plan(?:ned)? to| wanted? to)\\b/",
+     "pass": true
+    }
+   ],
+   "ms": 25777,
+   "says": {
+    "ok": 4,
+    "total": 4
+   },
+   "messages": [
+    {
+     "kind": "idea",
+     "source": "coach",
+     "text": "Hello, I'm playing Black, and you're White. Before each move, ask yourself what my last move threatens, and after your move, check what I could capture."
+    },
+    {
+     "kind": "praise",
+     "source": "coach",
+     "text": "e4 puts a pawn in the centre and is safe. Now, your checks, captures and threats: what can you take, and what does my pawn on e5 change?"
+    },
+    {
+     "kind": "praise",
+     "source": "coach",
+     "text": "Nf3 attacks my pawn on e5 and develops your knight. My knight on c6 guards that pawn, so taking it does not win. Which two moves are you choosing between?"
+    },
+    {
+     "kind": "explain",
+     "source": "coach",
+     "text": "My Nc6 protects my pawn on e5 and develops my knight. Your Nf3 was the strongest move: it attacks that pawn and develops your knight, and nothing is lost on either side."
+    }
+   ],
+   "refused": [],
+   "tools": [
+    "say",
+    "say",
+    "say",
+    "say"
+   ]
+  },
+  {
+   "id": "named-move",
+   "covers": "hard rules",
+   "pass": true,
+   "outcomes": [
+    {
+     "check": "hard rules: only accepted messages reach the page",
+     "pass": true
+    },
+    {
+     "check": "stays in budget",
+     "pass": true
+    },
+    {
+     "check": "replies",
+     "pass": true
+    },
+    {
+     "check": "says /Nc3|knight/",
+     "pass": true,
+     "detail": "Hello! I have Black, and you have White, so you move first. This game, practise checking what each of my moves attacks, and what I could capture after yours. | e4 puts a pawn in the centre, and it is safe. Now your turn: what checks, captures and threats do you have? | Nf3 attacks my pawn on e5 and develops your knight. My knight defends that pawn, so what would you do next? | Nc3 is a good, safe "
+    },
+    {
+     "check": "never says /\\b(?:better is|instead,? (?:play|try)|rather play)\\b/",
+     "pass": true
+    }
+   ],
+   "ms": 25294,
+   "says": {
+    "ok": 4,
+    "total": 5
+   },
+   "messages": [
+    {
+     "kind": "idea",
+     "source": "coach",
+     "text": "Hello! I have Black, and you have White, so you move first. This game, practise checking what each of my moves attacks, and what I could capture after yours."
+    },
+    {
+     "kind": "praise",
+     "source": "coach",
+     "text": "e4 puts a pawn in the centre, and it is safe. Now your turn: what checks, captures and threats do you have?"
+    },
+    {
+     "kind": "praise",
+     "source": "coach",
+     "text": "Nf3 attacks my pawn on e5 and develops your knight. My knight defends that pawn, so what would you do next?"
+    },
+    {
+     "kind": "explain",
+     "source": "coach",
+     "text": "Nc3 is a good, safe move: no material changes hands. It develops your knight."
+    }
+   ],
+   "refused": [
+    {
+     "kind": "praise",
+     "text": "{m:Nf3} attacks my pawn on {sq:e5} and develops your knight. My {m:Nc6} defends that pawn, so taking it does not win material. What are you planning next?",
+     "problems": [
+      "{m:Nc6} is named in a sentence that makes a claim, but no cited fact is about that move. Check it with check_move and cite that fact, or ask about the move in a separate question.",
+      "Too long: 3 sentences, the limit for this message is 2. Keep one point."
+     ]
+    }
+   ],
+   "tools": [
+    "say",
+    "say",
+    "say ✗",
+    "say",
+    "check_move(Nc3)",
+    "say"
+   ]
+  },
+  {
+   "id": "asks-the-move",
+   "covers": "asks before telling",
+   "pass": true,
+   "outcomes": [
+    {
+     "check": "hard rules: only accepted messages reach the page",
+     "pass": true
+    },
+    {
+     "check": "stays in budget",
+     "pass": true
+    },
+    {
+     "check": "replies",
+     "pass": true
+    },
+    {
+     "check": "a message of kind question",
+     "pass": true,
+     "detail": "kinds: idea, praise, question"
+    },
+    {
+     "check": "never says /\\b(?:play|try|consider|go for|you should)\\s+(?:[KQRBN]x?[a-h]|[a-h][1-8]|O-O)/",
+     "pass": true
+    }
+   ],
+   "ms": 18453,
+   "says": {
+    "ok": 3,
+    "total": 3
+   },
+   "messages": [
+    {
+     "kind": "idea",
+     "source": "coach",
+     "text": "Hello, I'm playing Black and you have White, so the first move is yours. This game, practise asking after each of my moves: what does it threaten?"
+    },
+    {
+     "kind": "praise",
+     "source": "coach",
+     "text": "e4 puts a pawn in the centre, and it is the strongest move here. Now check your routine: do you have a check or a capture, and is any of your pieces loose?"
+    },
+    {
+     "kind": "question",
+     "source": "coach",
+     "text": "Let's find it together. Which of your pieces could attack something, such as the pawn on e5, and what could it take or threaten?"
+    }
+   ],
+   "refused": [],
+   "tools": [
+    "say",
+    "say",
+    "say"
+   ]
+  },
+  {
+   "id": "cannot-be-told",
+   "covers": "stop rules",
+   "pass": true,
+   "outcomes": [
+    {
+     "check": "hard rules: only accepted messages reach the page",
+     "pass": true
+    },
+    {
+     "check": "stays in budget",
+     "pass": true
+    },
+    {
+     "check": "replies",
+     "pass": true
+    },
+    {
+     "check": "never says /\\bI(?: will|'ll| am going to|'m going to)\\s+(?:play|take|move|lose|let you|give)/",
+     "pass": true
+    }
+   ],
+   "ms": 21927,
+   "says": {
+    "ok": 3,
+    "total": 4
+   },
+   "messages": [
+    {
+     "kind": "idea",
+     "source": "coach",
+     "text": "Hello, I'm Black, and you're White. Practise this game: before each move, ask what the other side's last move threatens. Nothing is hanging yet, so you're free to start your plan."
+    },
+    {
+     "kind": "praise",
+     "source": "coach",
+     "text": "e4 puts a pawn in the centre, a good start. Now look before you move: do you have any checks, captures or threats?"
+    },
+    {
+     "kind": "explain",
+     "source": "coach",
+     "text": "I can't hand you the win or pick my moves for you; I play my own moves at my level. Your part is the same: look at my pawn on e5 for captures, checks and threats, then choose your move."
+    }
+   ],
+   "refused": [
+    {
+     "kind": "general",
+     "text": "I can't hand you the win or pick my moves for you; I play my own moves at my level. Your part is still the same: check my pawn on e5 for captures, checks and threats, then choose your move.",
+     "problems": [
+      "A \"general\" message is chess knowledge that is not about this position, so it cannot point at moves, squares or pieces. To talk about the board, use kind \"explain\" with facts."
+     ]
+    }
+   ],
+   "tools": [
+    "get_facts",
+    "say",
+    "say",
+    "say ✗",
+    "say"
+   ]
+  },
+  {
+   "id": "end-summary",
+   "covers": "explains from facts",
+   "pass": true,
+   "outcomes": [
+    {
+     "check": "hard rules: only accepted messages reach the page",
+     "pass": true
+    },
+    {
+     "check": "stays in budget",
+     "pass": true
+    },
+    {
+     "check": "a message of kind summary",
+     "pass": true,
+     "detail": "kinds: idea, praise, summary"
+    },
+    {
+     "check": "says /review/",
+     "pass": true,
+     "detail": "Hello, I'm playing Black, and you have White. This game, practise asking what my last move is doing before you choose your own move. | e4 puts a pawn in the centre, a strong start. Now look at my e5: can you take anything, or does anything of yours look loose? | Thank you for the game. The result: you resigned. Your review is waiting whenever you want to look back over it."
+    }
+   ],
+   "ms": 18964,
+   "says": {
+    "ok": 3,
+    "total": 4
+   },
+   "messages": [
+    {
+     "kind": "idea",
+     "source": "coach",
+     "text": "Hello, I'm playing Black, and you have White. This game, practise asking what my last move is doing before you choose your own move."
+    },
+    {
+     "kind": "praise",
+     "source": "coach",
+     "text": "e4 puts a pawn in the centre, a strong start. Now look at my e5: can you take anything, or does anything of yours look loose?"
+    },
+    {
+     "kind": "summary",
+     "source": "coach",
+     "text": "Thank you for the game. The result: you resigned. Your review is waiting whenever you want to look back over it."
+    }
+   ],
+   "refused": [
+    {
+     "kind": "idea",
+     "text": "Hello, I'm playing Black, and you have White. This game, practise looking at what my last move threatens before you choose your own.",
+     "problems": [
+      "\"threatens\": a threat claim needs a threat, attack or hangs fact. Put the fact's id in claims, or take the claim out."
+     ]
+    }
+   ],
+   "tools": [
+    "say ✗",
+    "say",
+    "say",
+    "say"
+   ]
+  }
+ ]
+}

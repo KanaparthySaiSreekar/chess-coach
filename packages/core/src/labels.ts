@@ -191,16 +191,33 @@ function neutral(text: string): string {
 
 /**
  * Label one move. The order of the rules matters:
- * forced → book → the size of the drop in winning chances (blunder, mistake or miss, inaccuracy)
+ * forced → book, unless it is a blunder, a mistake or a miss (the list of named openings holds traps and
+ * joke gambits: 1.f3 e5 2.g4 is on the way to the "Fool's Mate" and allows checkmate in one, D118)
+ * → the size of the drop in winning chances (blunder, mistake or miss, inaccuracy)
  * → brilliant → great → best → excellent → good.
  */
 export function labelMove(input: LabelInput): { judged: Judged; grade: GradeResult | null } | null {
+  if (!input.book) return labelByEngine(input);
+  const byEngine = labelByEngine(input);
+  if (byEngine && (byEngine.judged.label === 'forced' || NOT_BOOK.has(byEngine.judged.label) || checkmates(input))) return byEngine;
+  return parsePosition(input.fenBefore) && (byEngine || !input.evalBefore.lines.length) ? { judged: { label: 'book', why: typeof input.book === 'string' ? input.book : undefined }, grade: null } : null;
+}
+
+function checkmates(input: LabelInput): boolean {
+  const pos = parsePosition(input.fenBefore);
+  const move = pos ? anyToMove(pos, input.san) : null;
+  return !!pos && !!move && !!describeMove(pos, move).mate;
+}
+
+/** A named opening's move with one of these labels is called by the label, not "book". */
+const NOT_BOOK: ReadonlySet<MoveLabel> = new Set(['blunder', 'mistake', 'miss']);
+
+function labelByEngine(input: LabelInput): { judged: Judged; grade: GradeResult | null } | null {
   const pos = parsePosition(input.fenBefore);
   const move = pos ? anyToMove(pos, input.san) : null;
   if (!pos || !move) return null;
   const info = describeMove(pos, move);
   if (legalCount(input.fenBefore) === 1) return { judged: { label: 'forced', why: 'the only legal move' }, grade: null };
-  if (input.book) return { judged: { label: 'book', why: typeof input.book === 'string' ? input.book : undefined }, grade: null };
   const t = input.thresholds ?? DEFAULT_THRESHOLDS;
   const g = gradeMove({ fenBefore: input.fenBefore, san: info.san, evalBefore: input.evalBefore, playedLine: input.playedLine, you: pos.turn, thresholds: t });
   if (!g) return null;
@@ -251,6 +268,9 @@ export function labelMove(input: LabelInput): { judged: Judged; grade: GradeResu
   if (g.givenAway > 0) return { judged: { label: 'good', why: neutral(g.playedOutcome), best, bestAt }, grade: g };
   return { judged: { label: near ? 'excellent' : 'good', ...(nothingBetter ? { why: nothingBetter } : {}), best, bestAt }, grade: g };
 }
+
+/** What the page says after a move the engine is not sure about (B11): "<move>: <this>" */
+export const NOT_SURE = 'the engine is not sure about this move. It looked twice and gave two different answers, so there is no label.';
 
 /** One line for a labelled move, in plain words: "Qh5 is a blunder: it loses a queen. Nf3 was best." */
 export function judgedText(san: string, j: Judged, by?: Color): string {

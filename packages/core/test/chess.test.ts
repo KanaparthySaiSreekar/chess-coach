@@ -9,6 +9,7 @@ import {
   dropOf,
   exportPgn,
   importPgn,
+  loadProblem,
   isLive,
   mainlineEnd,
   movesTo,
@@ -200,7 +201,22 @@ describe('move tree and PGN', () => {
     const fen = importPgn('r1bqkbnr/pppp1ppp/2n5/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R w KQkq - 2 3');
     expect(fen.ok).toBe(true);
     expect(importPgn('').ok).toBe(false);
-    expect(importPgn('1. e4 e5 2. Ke3').ok).toBe(true); // the legal part is kept
+    expect(importPgn('1. e4 e5 2. Ke3')).toMatchObject({ ok: true, illegal: '2. Ke3', cut: true }); // the legal part is kept, and it is said
+    expect(importPgn('1. e4 e5 2. Nf3 Nc6 3. Bb5 a6 4. Bd8 b5')).toMatchObject({ ok: true, illegal: '4. Bd8', cut: true });
+    expect(importPgn('1. e4 e5 2. Nf3 Ke6')).toMatchObject({ ok: true, illegal: '2... Ke6', cut: true });
+    // what is neither a game nor a position is said to be so, and the board is left alone
+    expect(loadProblem('hello')).toMatch(/No moves were found/);
+    expect(loadProblem('[Event "x"]\n\n*')).toMatch(/No moves were found/);
+    expect(loadProblem('8/8/8/8/8/8/8/8 w - - 0 1')).toBe('The board is empty.');
+    expect(loadProblem('k7/8/8/8/8/8/8/8 w - - 0 1')).toMatch(/one king/);
+    expect(loadProblem('rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1 extra')).toMatch(/not a readable FEN/);
+    for (const fine of ['1. e4', '1. e4 e5 2. Ke3', 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1', '[SetUp "1"]\n[FEN "8/P6k/8/8/8/8/8/K7 w - - 0 1"]\n\n*']) expect(loadProblem(fine)).toBeNull();
+    // a side line that cannot be read does not stop the game
+    const side = importPgn('1. e4 e5 (1... Ke6) 2. Nf3 Nc6');
+    expect(side).toMatchObject({ ok: true, illegal: '1... Ke6' });
+    expect(side.ok && side.cut).toBeFalsy();
+    const clean = importPgn('1. e4 e5 2. Nf3 Nc6 1/2-1/2');
+    expect(clean.ok && [clean.illegal, clean.cut]).toEqual([undefined, undefined]);
     expect(importPgn('1. Ke3').ok).toBe(false);
   });
 });

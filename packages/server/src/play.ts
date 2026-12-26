@@ -24,6 +24,7 @@ import {
   mustPosition,
   newTree,
   opposite,
+  parsePosition,
   pathTo,
   positionKey,
   type BotView,
@@ -42,6 +43,22 @@ import type { Db } from './db.ts';
 import type { Settings } from './settings.ts';
 
 export type BotDef = BotView & { temperature: number; topP: number };
+
+/** Where a game played on from a position begins (F11): the first position, and the moves (engine-style) that led from it. */
+export type GameStart = { rootFen: string; moves: string[] };
+
+/** That start as a board, or null when it is not one a game can be played from. */
+function startTree(from: GameStart) {
+  if (!parsePosition(from.rootFen)) return null;
+  const tree = newTree(from.rootFen);
+  let at = tree.root;
+  for (const uci of from.moves) {
+    const r = addMove(tree, at, uci);
+    if (!r.ok) return null;
+    at = r.id;
+  }
+  return { tree, at };
+}
 
 /** The mini-games (content/minigames.json): only the ones with a legal position and a goal that can be reached. */
 export function loadMinis(file: string, log: (msg: string) => void = () => {}): MiniGame[] {
@@ -86,6 +103,8 @@ export type PlayOptions = {
   assess?: (fen: string) => Promise<number>;
   /** the engine on one of the owner's moves (A8): a blunder? what it did, and the question about the skipped step */
   judgeMove?: (fenBefore: string, san: string, you: Color) => Promise<{ blunder: boolean; what: string; question: string } | null>;
+  /** it is the owner's turn in this position: the engine may look at it already, so its check of their move is quick (A8) */
+  readyToJudge?: (fen: string) => void;
   /** the engine-style bots' moves (WP 7.8): Stockfish held back to a short search */
   engineSource?: MoveSource;
   /** the mini-games with few pieces (F6) */
@@ -111,7 +130,7 @@ export type PlayOptions = {
 };
 
 type Outcome = 'win' | 'loss' | 'draw';
-type Logged = { bot: string; name: string; elo: number; outcome: Outcome; at: string };
+type Logged = { bot: string; name: string; elo: number; outcome: Outcome; at: string; coach?: boolean };
 
 const SESSION_ID = 'play';
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -189,10 +208,12 @@ export class PlayController {
   private setPrompt() {
     const g = this.game;
     g.prompt = undefined;
+    // the offer to take a blunder back must be there before the owner can answer the bot's next move
+    if (g.status === 'playing' && !g.thinking && this.turn() === g.you && this.o.settings.get<boolean>('play.undoOffer')) this.o.readyToJudge?.(g.tree.nodes[this.end()]!.fen);
     if (!this.o.routine || g.status !== 'playing' || g.thinking || this.turn() !== g.you) return;
     const { level, top } = this.o.routine();
-    // the owner's next move, counted from 1
-    const n = Math.floor(this.ucis().length / 2) + 1;
+    // the owner's next move in this game, counted from 1
+    const n = Math.floor((this.ucis().length - this.base()) / 2) + 1;
     if (promptAt(level, n)) g.prompt = routinePrompt(n, top);
   }
 
@@ -232,6 +253,23 @@ export class PlayController {
     return this.game.tree.nodes[this.end()]!.fen;
   }
 
+  /** Half-moves that were on the board before this game began (F11); none in a game from the start. */
+  private base(): number {
+    return this.game.from?.ply ?? 0;
+  }
+
+  /** Where a game played on from a position began, or null for any other game. */
+  startedFrom(): GameStart | null {
+    const g = this.game;
+    return g.from ? { rootFen: g.tree.rootFen, moves: this.ucis().slice(0, g.from.ply) } : null;
+  }
+
+  /** Every position up to where it began, for the fair-play guard. */
+  startFens(): string[] {
+    const g = this.game;
+    return g.from ? pathTo(g.tree, this.end()).slice(0, g.from.ply + 1).map((n) => n.fen) : [];
+  }
+
   private turn(): Color {
     return mustPosition(this.endFen()).turn;
   }
@@ -254,7 +292,7 @@ export class PlayController {
     const started = new Date(this.startedAt());
     const date = `${started.getUTCFullYear()}.${String(started.getUTCMonth() + 1).padStart(2, '0')}.${String(started.getUTCDate()).padStart(2, '0')}`;
     const time = `${String(started.getUTCHours()).padStart(2, '0')}:${String(started.getUTCMinutes()).padStart(2, '0')}:${String(started.getUTCSeconds()).padStart(2, '0')}`;
-    return exportPgn(g.tree, { Event: 'Chess Coach: game against a bot', Site: 'Chess Coach', Date: date, UTCDate: date, UTCTime: time, White: g.you === 'white' ? 'You' : bot, Black: g.you === 'black' ? 'You' : bot, Result: result, TimeControl: g.time ? `${g.time.base}+${g.time.inc}` : '-' });
+    return exportPgn(g.tree, { Event: g.from ? 'Chess Coach: played on from a position' : 'Chess Coach: game against a bot', Site: 'Chess Coach', Date: date, UTCDate: date, UTCTime: time, White: g.you === 'white' ? 'You' : bot, Black: g.you === 'black' ? 'You' : bot, Result: result, TimeControl: g.time ? `${g.time.base}+${g.time.inc}` : '-' });
   }
 
   /** When the game began: from its start in the events log, or now. */
@@ -276,8 +314,9 @@ export class PlayController {
     const out: Logged[] = [];
     for (const row of this.o.db.recentEvents('bot_game', 30)) {
       try {
-        const d = JSON.parse(row.data) as Partial<Logged> & { mini?: string };
-        if (d.bot && d.outcome && typeof d.elo === 'number' && !d.mini) out.push({ bot: d.bot, name: d.name ?? d.bot, elo: d.elo, outcome: d.outcome, at: row.at });
+        const d = JSON.parse(row.data) as Partial<Logged> & { mini?: string; from?: number };
+        // a mini-game, or a game played on from a position (F11), says nothing about a whole game
+        if (d.bot && d.outcome && typeof d.elo === 'number' && !d.mini && d.from === undefined) out.push({ bot: d.bot, name: d.name ?? d.bot, elo: d.elo, outcome: d.outcome, at: row.at, ...(d.coach ? { coach: true } : {}) });
       } catch {
         /* skip a damaged row */
       }
@@ -289,7 +328,9 @@ export class PlayController {
    * The level-matched suggestion: start at the lowest bot; two wins in the last three games at a
    * level move it one step up, three losses in a row one step down.
    */
-  private suggest(record: Logged[]): string {
+  private suggest(all: Logged[]): string {
+    // games with the coach's help say nothing about the level the owner holds alone
+    const record = all.filter((r) => !r.coach);
     const roster = this.o.roster;
     if (!roster.length) return '';
     const last = record[0];
@@ -306,20 +347,53 @@ export class PlayController {
 
   // ------------------------------------------------------------ the owner's actions
 
-  start(botId: string, color: 'white' | 'black' | 'random', time?: TimeControl | null): { ok: true } | { ok: false; reason: string } {
+  /** The ratings the coach can play at (F10): those of the human-like bots, whose moves it plays. */
+  private people(): BotDef[] {
+    return this.o.roster.filter((b) => b.kind !== 'engine');
+  }
+
+  coachLevels(): number[] {
+    return [...new Set(this.people().map((b) => b.elo))];
+  }
+
+  /** The rating the coach plays at when `elo` is asked for: the nearest there is. */
+  coachElo(elo: number): number | undefined {
+    return this.coachLevels().reduce<number | undefined>((best, x) => (best === undefined || Math.abs(x - elo) < Math.abs(best - elo) ? x : best), undefined);
+  }
+
+  /** A game against the coach (F10): its moves are the human-like bot's of that rating; from a position when one is given. */
+  startCoach(color: 'white' | 'black' | 'random', elo: number, time?: TimeControl | null, from?: string | GameStart): { ok: true } | { ok: false; reason: string } {
+    const level = this.coachElo(elo);
+    const bot = this.people().find((b) => b.elo === level);
+    if (!bot) return { ok: false, reason: 'The bot roster did not load.' };
+    return this.start(bot.id, color, time, { coach: true, from: typeof from === 'string' ? { rootFen: from, moves: [] } : from });
+  }
+
+  /** A game against a bot. `from`: played on from a position (F11), the moves that led to it kept in the list. */
+  start(botId: string, color: 'white' | 'black' | 'random', time?: TimeControl | null, opts: { coach?: boolean; from?: GameStart } = {}): { ok: true } | { ok: false; reason: string } {
+    const { coach } = opts;
     const bot = this.o.roster.find((b) => b.id === botId);
     if (!bot) return { ok: false, reason: 'That bot is not on the roster.' };
+    const begin = startTree(opts.from ?? { rootFen: START_FEN, moves: [] });
+    if (!begin) return { ok: false, reason: 'That position is not one a game can be played from.' };
+    if (mustPosition(begin.tree.nodes[begin.at]!.fen).isEnd()) return { ok: false, reason: 'The game is already over in that position.' };
+    // the starting position with no moves is an ordinary game, however it was asked for
+    const ply = opts.from?.moves.length ?? 0;
+    const partway = ply > 0 || begin.tree.rootFen !== START_FEN;
     if (time && !(time.base >= 60 && time.base <= 10_800 && time.inc >= 0 && time.inc <= 180)) return { ok: false, reason: 'That time control is not one the page offers.' };
     this.epoch++;
-    const tree = newTree(START_FEN);
+    const { tree, at } = begin;
     const { temperature: _t, topP: _p, ...view } = bot;
-    this.game = { status: 'playing', bot: view, you: color === 'random' ? (this.rng() < 0.5 ? 'white' : 'black') : color, tree, focus: tree.root, thinking: false, takebacks: 0, gameNo: this.now(), helps: 0, ...(time ? { time, clock: newClock(time, this.now()) } : {}) };
-    this.o.db.logEvent('bot_game_start', { bot: bot.id, elo: bot.elo, you: this.game.you, time: time ? `${time.base}+${time.inc}` : 'untimed' });
+    // a game played on from a position has no clock: it starts in the middle
+    const control = partway ? null : time;
+    this.game = { status: 'playing', bot: coach ? { ...view, name: 'The coach', about: '' } : view, you: color === 'random' ? (this.rng() < 0.5 ? 'white' : 'black') : color, tree, focus: at, thinking: false, takebacks: 0, gameNo: this.now(), helps: 0, ...(coach ? { coached: true } : {}), ...(partway ? { from: { ply } } : {}), ...(control ? { time: control, clock: newClock(control, this.now()) } : {}) };
+    this.o.db.logEvent('bot_game_start', { bot: bot.id, elo: bot.elo, you: this.game.you, time: control ? `${control.base}+${control.inc}` : 'untimed', ...(coach ? { coach: true } : {}), ...(partway ? { from: ply } : {}) });
     this.armFlag();
     this.setPrompt();
     this.changed();
-    this.o.onSpar?.({ kind: 'start' });
-    if (this.game.you === 'black') void this.botTurn();
+    // a game against the coach is greeted once the coach is there (App.startCoachGame)
+    if (!coach) this.o.onSpar?.({ kind: 'start' });
+    if (this.turn() !== this.game.you) void this.botTurn();
     return { ok: true };
   }
 
@@ -362,6 +436,7 @@ export class PlayController {
     g.problem = undefined;
     g.offer = undefined;
     g.prompt = undefined;
+    g.help = undefined;
     void this.blunderCheck(fenBefore, g.tree.nodes[r.id]!.san!, this.ucis().length);
     if (!this.finishIfOver()) void this.botTurn();
     else this.changed();
@@ -411,7 +486,9 @@ export class PlayController {
     const g = this.game;
     if (g.status === 'idle' || !g.gameNo) return null;
     const path = pathTo(g.tree, this.end());
-    const last = path.at(-1);
+    const base = this.base();
+    // the moves made before this game began (F11) were made by other people
+    const last = path.length - 1 > base ? path.at(-1) : undefined;
     const before = path.at(-2);
     return {
       gameNo: g.gameNo,
@@ -421,7 +498,9 @@ export class PlayController {
       playing: g.status === 'playing',
       bot: g.bot ? `${g.bot.name} (${g.bot.elo})` : 'the bot',
       moves: path.length - 1,
-      ownerMoveNo: Math.floor((path.length - 1) / 2) + 1,
+      ownerMoveNo: Math.floor((path.length - 1 - base) / 2) + 1,
+      /** played on from a position (F11): the half-moves before this game */
+      from: g.from,
       prompt: g.prompt,
       offer: g.offer,
       mini: g.mini,
@@ -430,7 +509,25 @@ export class PlayController {
       helps: g.helps ?? 0,
       // their last move, which the coach may name
       lastMove: last?.san && before && mustPosition(before.fen).turn !== g.you ? { san: last.san, fenBefore: before.fen } : undefined,
+      coached: !!g.coached,
+      help: g.help,
+      thinking: g.thinking,
+      // the owner's own last move, which the coach that is playing them may talk about (F10)
+      ownerLast: (() => {
+        for (let i = path.length - 1; i > base; i--) if (mustPosition(path[i - 1]!.fen).turn === g.you) return { san: path[i]!.san!, fenBefore: path[i - 1]!.fen };
+        return undefined;
+      })(),
+      /** every position of the game so far, for the fair-play guard */
+      fens: path.map((n) => n.fen),
     };
+  }
+
+  /** Help given on this move in a game against the coach (F10): how far it has come, and the move to draw once it is the answer. Counted like a hint. */
+  noteLevel(level: number, arrow?: [string, string]) {
+    const g = this.game;
+    if (g.status !== 'playing') return;
+    g.help = { level, ...(arrow ? { arrow } : {}) };
+    this.changed();
   }
 
   /** The owner asked the coach for help during the game: counted like a hint. */
@@ -466,7 +563,8 @@ export class PlayController {
     // back to the last position where it was the owner's move
     let cut = path.length - 1;
     while (cut > 0 && mustPosition(path[cut - 1]!.fen).turn !== g.you) cut--;
-    if (cut <= 0) return false;
+    // never past the position the game began from (F11)
+    if (cut <= this.base()) return false;
     this.epoch++;
     g.thinking = false;
     g.problem = undefined;
@@ -474,6 +572,7 @@ export class PlayController {
     g.focus = this.end();
     g.takebacks++;
     g.offer = undefined;
+    g.help = undefined;
     this.setPrompt();
     // the clock does not go back: the owner's runs again from what it has left
     if (g.clock) g.clock = { ...g.clock, ...(g.clock.running ? { [g.clock.running]: Math.max(1, clockLeft(g.clock, g.clock.running, this.now())) } : {}), running: g.you, at: this.now() };
@@ -627,6 +726,7 @@ export class PlayController {
     this.clearFlag();
     g.offer = undefined;
     g.prompt = undefined;
+    g.help = undefined;
     g.status = 'over';
     g.result = result;
     g.thinking = false;
@@ -634,13 +734,14 @@ export class PlayController {
     if (g.clock) g.clock = clockStopped(g.clock, this.now());
     // into the owner's library, where it is reviewed like any other game
     try {
-      if (!g.mini) g.libraryId = this.o.onFinished?.(this.pgn(), g.you);
+      // a game played on from a position is not one of the owner's whole games
+      if (!g.mini && !g.from && g.tree.rootFen === START_FEN) g.libraryId = this.o.onFinished?.(this.pgn(), g.you);
     } catch (e) {
       this.log(`the finished game could not be added to the library: ${(e as Error).message}`);
     }
     const outcome: Outcome = !result.winner ? 'draw' : result.winner === g.you ? 'win' : 'loss';
     // kept in the events log, so the game history exists before the game library does (Phase 5)
-    this.o.db.logEvent('bot_game', { bot: g.bot?.id, name: g.bot?.name, elo: g.bot?.elo, you: g.you, outcome, reason: result.reason, plies: this.ucis().length, takebacks: g.takebacks, helps: g.helps ?? 0, pgn: this.pgn(), ...(g.mini ? { mini: g.mini.id } : {}) });
+    this.o.db.logEvent('bot_game', { bot: g.bot?.id, name: g.bot?.name, elo: g.bot?.elo, you: g.you, outcome, reason: result.reason, plies: this.ucis().length, takebacks: g.takebacks, helps: g.helps ?? 0, pgn: this.pgn(), ...(g.coached ? { coach: true } : {}), ...(g.mini ? { mini: g.mini.id } : {}), ...(g.from ? { from: g.from.ply } : {}) });
     this.o.onSpar?.({ kind: 'end' });
   }
 }

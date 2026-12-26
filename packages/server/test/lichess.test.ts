@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { Db } from '../src/db.ts';
-import { LichessCloud, normaliseCloud } from '../src/lichess.ts';
+import { LichessCloud, normaliseCloud, onOurScale } from '../src/lichess.ts';
 
 const AFTER_NF3 = 'rnbqkbnr/pppp1ppp/8/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R b KQkq - 1 2';
 // recorded from lichess.org/api/cloud-eval on 2026-11-14 (trimmed)
@@ -14,6 +14,27 @@ const RECORDED = {
     { moves: 'd7d6 d2d4 e5d4', cp: 52 },
   ],
 };
+
+describe("Lichess's numbers on this computer's scale", () => {
+  const line = (cp: number, uci = 'e2e4') => ({ pv: [uci], score: { cp } });
+  const cps = (lines: { score: { cp?: number; mate?: number } }[]) => lines.map((l) => l.score.cp ?? l.score.mate);
+
+  it('stretches every line by the factor between the two scores of the same move', () => {
+    // the position after 1.e4 d5 2.Nf3 dxe4 3.Bc4 exf3: Lichess -4.09, Stockfish 19 -7.47
+    expect(cps(onOurScale([line(-409), line(-448), line(-472)], { cp: -747 }))).toEqual([-747, -818, -862]);
+    expect(cps(onOurScale([line(200), line(150)], { cp: 250 }))).toEqual([250, 188]);
+  });
+
+  it('leaves them alone near equality, when the two disagree, and at a mate', () => {
+    expect(cps(onOurScale([line(20), line(-5)], { cp: -10 }))).toEqual([20, -5]);
+    expect(cps(onOurScale([line(90), line(50)], { cp: 130 }))).toEqual([90, 50]);
+    expect(cps(onOurScale([line(-120)], { cp: 150 }))).toEqual([-120]);
+    expect(cps(onOurScale([line(-120)], { cp: -900 }))).toEqual([-120]);
+    expect(cps(onOurScale([line(-500)], { mate: -4 }))).toEqual([-500]);
+    expect(cps(onOurScale([{ pv: ['e2e4'], score: { mate: 3 } }], { cp: 900 }))).toEqual([3]);
+    expect(cps(onOurScale([line(-409)], undefined))).toEqual([-409]);
+  });
+});
 
 describe("Lichess's cloud analysis", () => {
   it("turns White-side scores into the side to move's, and castling into the king's move", () => {

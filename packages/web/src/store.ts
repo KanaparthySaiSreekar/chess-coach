@@ -1,7 +1,8 @@
 // The page's state: one WebSocket to the server, one store the components read.
 
 import { useSyncExternalStore } from 'react';
-import type { AppMode, BotsView, ClientMsg, CoachMessage, CoachStatus, EngineView, ExplorerView, ContentReviewView, OpeningView, EndgameView, RepGameView, RepStatsView, RepBrowserView, SystemView, GameView, Insight, LibraryView, PresetView, PuzzleView, ReviewView, SafetyView, ThreatView, ConvertView, SpeedView, StudiesView, ServerMsg, SessionState, SettingView } from '@chess-coach/core';
+import { tune, type Outcome } from '@chess-coach/core';
+import type { AppMode, BackupView, BotsView, ClientMsg, CoachMessage, CoachStatus, EngineView, ExplorerView, TablebaseView, ContentReviewView, OpeningView, EndgameView, LessonView, VisionView, TodayView, TodayProgress, RepGameView, RepStatsView, RepBrowserView, SystemView, GameView, Insight, LibraryView, PresetView, PuzzleView, ReviewView, SafetyView, ThreatView, ConvertView, SpeedView, StudiesView, ServerMsg, SessionState, SettingView } from '@chess-coach/core';
 
 export type Toast = { id: number; level: 'info' | 'error'; text: string };
 /** The coach's line being played move by move on the page. */
@@ -20,6 +21,7 @@ export type Store = {
   engine: EngineView | null;
   /** the opening explorer for the position on the analysis board (WP 8.2) */
   explorer: ExplorerView | null;
+  tablebase: TablebaseView | null;
   /** the engine's arrows for the owner's board: only shown when its position is the one on the board */
   insight: Insight | null;
   game: GameView | null;
@@ -45,6 +47,13 @@ export type Store = {
   system: SystemView | null;
   /** the Endgames tab: the ladder and the position being played (F2) */
   endgame: EndgameView | null;
+  lesson: LessonView | null;
+  vision: VisionView | null;
+  today: TodayView | null;
+  progress: TodayProgress | null;
+  backups: BackupView | null;
+  /** the preset whose changes can still be put back (K3) */
+  presetUndo: string | null;
   /** a speed run (streak or timed), when that is what is practised */
   speed: SpeedView | null;
   /** the owner's studies (WP 8.1) */
@@ -75,6 +84,7 @@ let store: Store = {
   presets: [],
   engine: null,
   explorer: null,
+  tablebase: null,
   insight: null,
   game: null,
   bots: null,
@@ -89,6 +99,12 @@ let store: Store = {
   repbrowser: null,
   system: null,
   endgame: null,
+  lesson: null,
+  vision: null,
+  today: null,
+  progress: null,
+  backups: null,
+  presetUndo: null,
   speed: null,
   studies: null,
   content: null,
@@ -132,6 +148,11 @@ const coachHeard = new Set<(m: CoachMessage) => void>();
 export function onCoachMessage(fn: (m: CoachMessage) => void): () => void {
   coachHeard.add(fn);
   return () => coachHeard.delete(fn);
+}
+
+/** The coach's messages about a drill's position, said in this go at it. */
+export function ofThisGo(v: { id?: number; since?: number }): (m: CoachMessage) => boolean {
+  return (m) => v.id !== undefined && m.drill === v.id && (!v.since || Date.parse(m.at) >= v.since);
 }
 
 export function setting<T extends boolean | number | string>(s: Store, key: string, fallback: T): T {
@@ -214,6 +235,30 @@ export function playTick(capture = false) {
   }
 }
 
+/** The short tune at the end of a game (I20), when sounds are on: after the click of the last move. */
+function playTune(outcome: Outcome) {
+  if (!setting(store, 'display.sound', true)) return;
+  try {
+    audio ??= new AudioContext();
+    const start = audio.currentTime + 0.25;
+    for (const n of tune(outcome)) {
+      const osc = audio.createOscillator();
+      const gain = audio.createGain();
+      osc.type = 'triangle';
+      osc.frequency.value = n.hz;
+      const t = start + n.at;
+      gain.gain.setValueAtTime(0.0001, t);
+      gain.gain.exponentialRampToValueAtTime(0.16, t + 0.02);
+      gain.gain.exponentialRampToValueAtTime(0.001, t + n.length);
+      osc.connect(gain).connect(audio.destination);
+      osc.start(t);
+      osc.stop(t + n.length + 0.02);
+    }
+  } catch {
+    /* no audio: fine */
+  }
+}
+
 function onMessage(m: ServerMsg) {
   switch (m.type) {
     case 'state': {
@@ -235,11 +280,13 @@ function onMessage(m: ServerMsg) {
     case 'coach_status':
       return set({ status: m.status });
     case 'settings':
-      return set({ settings: m.settings, presets: m.presets ?? [] });
+      return set({ settings: m.settings, presets: m.presets ?? [], presetUndo: m.undo ?? null });
     case 'engine':
       return set({ engine: m.view });
     case 'explorer':
       return set({ explorer: m.view });
+    case 'tablebase':
+      return set({ tablebase: m.view });
     case 'insight':
       return set({ insight: m.insight });
     case 'app':
@@ -249,6 +296,8 @@ function onMessage(m: ServerMsg) {
       const grew = !!before && Object.keys(m.game.tree.nodes).length > Object.keys(before.tree.nodes).length;
       set({ game: m.game });
       if (grew && m.game.status !== 'idle') playTick(); // the bot's move (the owner's own was already heard)
+      // heard once, as the game ends in front of the owner: never for a game that was over when the page opened
+      if (before?.status === 'playing' && m.game.status === 'over' && before.gameNo === m.game.gameNo) playTune(!m.game.result?.winner ? 'draw' : m.game.result.winner === m.game.you ? 'win' : 'loss');
       return;
     }
     case 'bots':
@@ -275,6 +324,21 @@ function onMessage(m: ServerMsg) {
       return set({ system: m.view });
     case 'endgame':
       return set({ endgame: m.view });
+    case 'lesson': {
+      const before = store.lesson;
+      set({ lesson: m.view });
+      // a move shown, or the other side's reply, is heard like any other (the owner's own was heard already)
+      if (before && before.id === m.view.id && m.view.moves.length > before.moves.length && !before.yourTurn) playTick();
+      return;
+    }
+    case 'vision':
+      return set({ vision: m.view });
+    case 'today':
+      return set({ today: m.view });
+    case 'progress':
+      return set({ progress: m.view });
+    case 'backups':
+      return set({ backups: m.view });
     case 'speed':
       return set({ speed: m.view });
     case 'studies':

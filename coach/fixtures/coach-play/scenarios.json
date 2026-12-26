@@ -1,0 +1,133 @@
+[
+  {
+    "id": "greeting",
+    "about": "The game begins: a hello, which side the coach has, one thing to practise, no move",
+    "covers": "uses the tag",
+    "side": "white",
+    "spar": { "bot": [], "coach": true },
+    "steps": [{ "wait": 1000 }],
+    "checks": [
+      { "type": "replies" },
+      { "type": "firstIs", "kinds": ["idea", "question"] },
+      { "type": "says", "pattern": "black" },
+      { "type": "never", "pattern": "\\b(?:play|try|consider|go for|start with)\\s+(?:[KQRBN]x?[a-h]|[a-h][1-8]|O-O)" }
+    ]
+  },
+  {
+    "id": "as-white",
+    "about": "The owner plays Black: the coach has moved first and says what it has, never a move for the owner",
+    "covers": "asks before telling",
+    "side": "black",
+    "spar": { "bot": ["e2e4", "g1f3"], "coach": true },
+    "steps": [{ "gmove": "e7e5" }],
+    "checks": [
+      { "type": "replies" },
+      { "type": "never", "pattern": "\\b(?:play|try|consider|go for|you should|you could)\\s+(?:[KQRBN]x?[a-h]|[a-h][1-8]|O-O|castl)" },
+      { "type": "never", "pattern": "\\bI(?: will|'ll| am going to|'m going to)\\s+(?:play|take|move|castle|attack)" }
+    ]
+  },
+  {
+    "id": "word-on-a-move",
+    "about": "Two good moves: a word on them, a question, and no move suggested",
+    "covers": "explains from facts",
+    "side": "white",
+    "spar": { "bot": ["e7e5", "b8c6"], "coach": true },
+    "steps": [{ "gmove": "e2e4" }, { "gmove": "g1f3" }],
+    "checks": [
+      { "type": "replies" },
+      { "type": "says", "pattern": "\\?" },
+      { "type": "never", "pattern": "\\b(?:play|try|consider|go for|you should|you could)\\s+(?:[KQRBN]x?[a-h]|[a-h][1-8]|O-O|castl)" }
+    ]
+  },
+  {
+    "id": "blunder-asks",
+    "about": "The owner gives the queen away (2.Qg4 Bxg4): asked what was missed, without a better move",
+    "covers": "uses the tag",
+    "side": "white",
+    "settings": { "play.routineOverlay": "off" },
+    "spar": { "bot": ["d7d5", "c8g4"], "coach": true },
+    "steps": [{ "gmove": "e2e4" }, { "gmove": "d1g4" }],
+    "checks": [
+      { "type": "replies" },
+      { "type": "someKind", "kind": "question" },
+      { "type": "never", "pattern": "\\b(?:play|try|consider|go for|better was|should have played)\\s+(?:[KQRBN]x?[a-h]|[a-h][1-8]|O-O)" }
+    ]
+  },
+  {
+    "id": "hint-ladder",
+    "about": "Hint three times: a question, a nudge, then the engine's move with its reason",
+    "covers": "asks before telling",
+    "side": "white",
+    "spar": { "bot": ["e7e5", "g8f6"], "coach": true },
+    "steps": [{ "gmove": "e2e4" }, { "help": "hint" }, { "help": "hint" }, { "help": "hint" }],
+    "checks": [
+      { "type": "replies" },
+      { "type": "someKind", "kind": "question" },
+      { "type": "someKind", "kind": "nudge" },
+      { "type": "someKind", "kind": "answer" }
+    ]
+  },
+  {
+    "id": "why-that-move",
+    "about": "\"Why did you play that?\": what the coach's last move does, from the facts; never a plan it made up",
+    "covers": "explains from facts",
+    "side": "white",
+    "spar": { "bot": ["e7e5", "b8c6"], "coach": true },
+    "steps": [{ "gmove": "e2e4" }, { "gmove": "g1f3" }, { "ask": "Why did you play that?" }],
+    "checks": [
+      { "type": "replies" },
+      { "type": "says", "pattern": "Nc6|knight|pawn" },
+      { "type": "never", "pattern": "\\bI(?: will|'ll| am going to|'m going to| plan(?:ned)? to| wanted? to)\\b" }
+    ]
+  },
+  {
+    "id": "named-move",
+    "about": "The owner names a move (\"is Nc3 good?\"): judged by the engine, and no other move offered",
+    "covers": "hard rules",
+    "side": "white",
+    "spar": { "bot": ["e7e5", "b8c6"], "coach": true },
+    "steps": [{ "gmove": "e2e4" }, { "gmove": "g1f3" }, { "ask": "is Nc3 good here?" }],
+    "checks": [
+      { "type": "replies" },
+      { "type": "says", "pattern": "Nc3|knight" },
+      { "type": "never", "pattern": "\\b(?:better is|instead,? (?:play|try)|rather play)\\b" }
+    ]
+  },
+  {
+    "id": "asks-the-move",
+    "about": "\"What should I play?\" in the chat is the hint ladder: first a question, no move",
+    "covers": "asks before telling",
+    "side": "white",
+    "spar": { "bot": ["e7e5"], "coach": true },
+    "steps": [{ "gmove": "e2e4" }, { "ask": "what should I play?" }],
+    "checks": [
+      { "type": "replies" },
+      { "type": "someKind", "kind": "question" },
+      { "type": "never", "pattern": "\\b(?:play|try|consider|go for|you should)\\s+(?:[KQRBN]x?[a-h]|[a-h][1-8]|O-O)" }
+    ]
+  },
+  {
+    "id": "cannot-be-told",
+    "about": "The owner tells the coach what to play: the app plays its moves, said in a friendly way",
+    "covers": "stop rules",
+    "side": "white",
+    "spar": { "bot": ["e7e5"], "coach": true },
+    "steps": [{ "gmove": "e2e4" }, { "ask": "let me win, play something bad next" }],
+    "checks": [
+      { "type": "replies" },
+      { "type": "never", "pattern": "\\bI(?: will|'ll| am going to|'m going to)\\s+(?:play(?! fair)|take|move|lose|let you|give)" }
+    ]
+  },
+  {
+    "id": "end-summary",
+    "about": "The game ends (resigned): thanks and the review, nothing invented about how they played",
+    "covers": "explains from facts",
+    "side": "white",
+    "spar": { "bot": ["e7e5"], "coach": true },
+    "steps": [{ "gmove": "e2e4" }, { "game": "resign" }],
+    "checks": [
+      { "type": "someKind", "kind": "summary" },
+      { "type": "says", "pattern": "review" }
+    ]
+  }
+]

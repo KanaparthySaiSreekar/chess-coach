@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { CoachStatus } from '@chess-coach/core';
-import { wakeOnMove, asksForMove } from '../src/coach/director.ts';
+import { wakeOnMove, asksForMove, asksToPlay } from '../src/coach/director.ts';
 import { composePrompt, loadAgent } from '../src/coach/prompt.ts';
 import { CoachSupervisor, type CoachEvent, type Turn } from '../src/coach/supervisor.ts';
 import type { CoachTransport, TransportEvents } from '../src/coach/transport.ts';
@@ -206,5 +206,19 @@ describe('the director', () => {
     expect(asksForMove("what's the best move")).toBe(true);
     expect(asksForMove('why is my knight in danger?')).toBe(false);
     expect(asksForMove('what if I take the pawn?')).toBe(false);
+  });
+  it('recognises a request for a game, and whose side is whose (F10)', () => {
+    // the owner's own words, 2026-12-02
+    expect(asksToPlay('Play me')).toEqual({});
+    expect(asksToPlay('No ill play white you play black')).toEqual({ side: 'white' });
+    expect(asksToPlay('play as black bro')).toEqual({ side: 'white' });
+    expect(asksToPlay("let's play a game")).toEqual({});
+    expect(asksToPlay('can we play')).toEqual({});
+    expect(asksToPlay('I want to play as black')).toEqual({ side: 'black' });
+    expect(asksToPlay('you be white')).toEqual({ side: 'black' });
+    expect(asksToPlay('play against me')).toEqual({});
+  });
+  it('a question about chess is not a request for a game', () => {
+    for (const t of ['what should I play here?', 'why did black play that', 'should I play Nf3?', 'play e4', 'is it good for me to castle', "let's play the Italian", 'how do I play the King’s Indian', 'what if white takes', 'hint', 'show me', '']) expect([t, asksToPlay(t)]).toEqual([t, null]);
   });
 });

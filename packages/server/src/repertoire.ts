@@ -146,6 +146,8 @@ export type BookPlan = {
   outlineReach: number;
   bookRule: PrepareRule;
   levelRule: PrepareRule;
+  /** the second book (D124), when the outline asked for it: players rated `from` and up, these speeds */
+  strong?: { from: number; speeds: string[] };
   built: { at: string; engine: string; lines: number; prepared: number; cut: number | null; notes: string[]; chapters: BookBuildResult['chapters'] };
 };
 
@@ -159,6 +161,8 @@ export type BookRequest = {
   outlineReach: number;
   bookRule: PrepareRule;
   levelRule: PrepareRule;
+  /** the second book's lowest rating (D124), used when the outline asks for it */
+  strongFrom?: number;
   batch?: number;
   date?: string;
   /** between batches: go on or stop (a stopped build saves nothing; run it again and the caches replay what was done) */
@@ -196,6 +200,8 @@ export class RepertoireService {
   private readonly onProgress: (p: RepertoireProgress) => void;
   /** the masters' games at a position (the book, WP 8.12) */
   private readonly book?: (fen: string) => Promise<BookTable | null>;
+  /** the strong players' games at a position (the second book, D124), for an outline that asks for it */
+  private readonly strong?: (fen: string) => Promise<BookTable | null>;
   /** what players at the owner's level reply, from counted games only (a book build takes those that are book too) */
   private readonly level: (fen: string) => Promise<ReplySource | null>;
   /** the opening's name along a line, from the book of names */
@@ -207,6 +213,7 @@ export class RepertoireService {
     replies: (fen: string) => Promise<ReplySource | null>;
     human?: (fen: string) => Promise<{ uci: string; p: number }[] | null>;
     book?: (fen: string) => Promise<BookTable | null>;
+    strong?: (fen: string) => Promise<BookTable | null>;
     level?: (fen: string) => Promise<ReplySource | null>;
     openingName?: (fens: string[]) => string | undefined;
     words?: { facts: FactService; ladder?: ConceptLadder; vocabulary: () => VocabularyLevel };
@@ -221,6 +228,7 @@ export class RepertoireService {
     this.replies = o.replies;
     this.human = o.human ?? (async () => null);
     this.book = o.book;
+    this.strong = o.strong;
     this.level = o.level ?? (async () => null);
     this.openingName = o.openingName;
     this.options = o.options;
@@ -237,6 +245,9 @@ export class RepertoireService {
    */
   async buildFromOutline(outline: Outline, b: BookRequest): Promise<{ stopped: true } | { stopped: false; report: RepertoireReport; plan: BookPlan }> {
     if (!this.book) throw new Error("the masters' games cannot be asked from here");
+    if (outline.secondBook && !this.strong) throw new Error("the outline asks for the second book (D124), and the strong players' games cannot be asked from here");
+    const strong = outline.secondBook ? this.strong : undefined;
+    const budget = outline.budget ?? b.budget;
     const o = this.options();
     const date = b.date ?? new Date().toISOString().slice(0, 10);
     const engineName = this.engine.signature.replace(/[^A-Za-z0-9._-]+/g, '-').replace(/^-+|-+$/g, '') || 'stockfish';
@@ -248,9 +259,10 @@ export class RepertoireService {
     let result: BookBuildResult;
     try {
       result = await buildFromBook(
-        { colour: outline.colour, depth: b.depth, budget: b.budget, minGames: b.minGames, bookRule: b.bookRule, levelRule: b.levelRule, outline, outlineReach: b.outlineReach, batch: b.batch ?? 8 },
+        { colour: outline.colour, depth: b.depth, budget, minGames: b.minGames, bookRule: b.bookRule, levelRule: b.levelRule, outline, outlineReach: b.outlineReach, batch: b.batch ?? 8 },
         {
           book: this.book,
+          ...(strong ? { strong } : {}),
           level: (fen) => this.level(fen),
           sound: async (fen, uci, san) => {
             const colour = mustPosition(fen).turn;
@@ -285,11 +297,12 @@ export class RepertoireService {
       kind: 'book',
       outline: { id: outline.id, hash: b.hash, name: outline.name },
       depth: b.depth,
-      budget: b.budget,
+      budget,
       minGames: b.minGames,
       outlineReach: b.outlineReach,
       bookRule: b.bookRule,
       levelRule: b.levelRule,
+      ...(strong ? { strong: { from: b.strongFrom ?? 2000, speeds: ['rapid', 'classical'] } } : {}),
       built: { at: new Date().toISOString(), engine: this.engine.signature, lines: lines.length, prepared: result.prepared, cut: result.cut, notes: result.notes, chapters: result.chapters },
     };
     this.db.setRepertoirePlan(id, { plan, outline: outline.id, source, name: outline.name, level: b.level });
@@ -306,26 +319,47 @@ export class RepertoireService {
    */
   private async bookGate(id: number, lines: RepLine[], kept: boolean[], plan: BookPlan): Promise<{ gates: GateResult[]; coverage: Coverage[] }> {
     const stored = this.db.repBook<BuildPosition>(id);
-    const fresh: BuildPosition[] = [];
+    const fresh = new Map<string, BuildPosition>();
+    const gamesOf = (t: BookTable | null | undefined, uci: string) => t?.moves.find((m) => m.uci === uci)?.games ?? 0;
+    // the second book (D124): asked where the masters' games do not ground a move and it was not asked before
+    const strongOf = async (p: BuildPosition) => {
+      if (p.strong === undefined) {
+        p.strong = this.strong ? await this.strong(p.fen).catch(() => null) : null;
+        fresh.set(p.key, p);
+      }
+      return p.strong;
+    };
     for (const [i, line] of lines.entries()) {
       if (!kept[i]) continue;
       for (const s of lineSteps(line).steps) {
         const key = positionKey(s.fenBefore);
-        if (stored.has(key)) continue;
-        const book = this.book ? await this.book(s.fenBefore).catch(() => null) : null;
-        const p: BuildPosition = { key, fen: s.fenBefore, reach: 0, book };
-        if (!s.mine && book && book.games >= plan.minGames) {
-          p.required = repliesToPrepare(book.moves.map((m) => ({ uci: m.uci, san: m.san, share: m.games })), plan.bookRule)
-            .take.map((r) => ({ uci: r.uci, san: r.san, games: book.moves.find((m) => m.uci === r.uci)!.games, why: ['book' as const] }))
-            .filter((r) => r.games >= plan.minGames);
+        let p = stored.get(key);
+        if (!p) {
+          const book = this.book ? await this.book(s.fenBefore).catch(() => null) : null;
+          p = { key, fen: s.fenBefore, reach: 0, book };
+          let table = book && book.games >= plan.minGames ? book : null;
+          if (!table && plan.strong && !s.mine) {
+            const strong = await strongOf(p);
+            if (strong && strong.games >= plan.minGames) {
+              table = strong;
+              p.by = 'strong';
+            }
+          }
+          if (!s.mine && table) {
+            const t = table;
+            p.required = repliesToPrepare(t.moves.map((m) => ({ uci: m.uci, san: m.san, share: m.games })), plan.bookRule)
+              .take.map((r) => ({ uci: r.uci, san: r.san, games: gamesOf(book, r.uci), ...(p!.by ? { strong: gamesOf(t, r.uci) } : {}), why: [p!.by ? ('strong' as const) : ('book' as const)] }))
+              .filter((r) => gamesOf(t, r.uci) >= plan.minGames);
+          }
+          stored.set(key, p);
+          if (book || p.strong) fresh.set(key, p);
         }
-        stored.set(key, p);
-        if (book) fresh.push(p);
+        if (plan.strong && gamesOf(p.book, s.uci) < plan.minGames) await strongOf(p);
       }
     }
-    if (fresh.length) this.db.setRepBook(id, fresh.map((p) => ({ key: p.key, data: p })));
+    if (fresh.size) this.db.setRepBook(id, [...fresh.values()].map((p) => ({ key: p.key, data: p })));
     const o = this.options();
-    return gateV4Book(lines, kept, stored, { minGames: plan.minGames, depth: plan.depth, flagShare: o.flagShare, levelDepth: o.depthMoves });
+    return gateV4Book(lines, kept, stored, { minGames: plan.minGames, depth: plan.depth, flagShare: o.flagShare, levelDepth: o.depthMoves, strong: !!plan.strong });
   }
 
   /** A move of mine graded at a node budget: the engine's best first, then the move itself when it is not the best (the same searches the gates make, so they are worked out once). */
@@ -581,7 +615,7 @@ export class RepertoireService {
       const w = wordsFromFacts(e, lasts.get(e.key)?.size ?? 0);
       if (w.why || w.idea) written++;
       else empty++;
-      if ((has ? t.why : undefined) !== w.why || (has ? t.idea : undefined) !== w.idea || (t && !has)) entries.push({ key: e.key, ...w });
+      if ((has ? t.why : undefined) !== w.why || (has ? t.idea : undefined) !== w.idea || (t && !has && (t.why || t.idea))) entries.push({ key: e.key, ...w });
     }
     const r = await this.setWords(id, entries, { by: 'facts' });
     return r.ok ? { ...r, written, changed: entries.length, empty } : r;

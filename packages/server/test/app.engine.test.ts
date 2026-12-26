@@ -263,6 +263,28 @@ describe('the app with a scripted coach (real engine)', () => {
     expect(fromCoach('coach')).toHaveLength(0);
   });
 
+  it("a question asked while the coach's line is showing carries the facts of the position on it", async () => {
+    await setup('e4 e5 Nf3 Nc6 Bc4 Nf6 Ng5 d5 exd5 Nxd5');
+    await app.onClientMessage(client, { type: 'coach', action: 'start' });
+    let shown: any;
+    coach.steps.push(async (a, ev) => {
+      expect(ev.showingOnYourDemoBoard).toBeUndefined(); // the owner's own board
+      shown = await a.tools.play_line({ seq: ev.seq, what: 'move', move: 'Nxf7' });
+    });
+    await app.onClientMessage(client, { type: 'ask', text: 'what if I take on f7?' });
+    await until(() => shown !== undefined, 30_000);
+    expect(shown.ok).toBe(true);
+    const line = lastState().demo!.lines[0]!;
+    await app.onClientMessage(client, { type: 'demo', action: 'goto', line: line.id, ply: 2 });
+    let asked: any;
+    coach.steps.push(async (_a, ev) => void (asked = ev));
+    await app.onClientMessage(client, { type: 'ask', text: 'what am I behind by?' });
+    await until(() => asked !== undefined, 30_000);
+    expect(asked.showingOnYourDemoBoard.after).toBe('Nxf7 Kxf7');
+    expect(JSON.stringify(asked.showingOnYourDemoBoard.facts)).toMatch(/behind in material/);
+    expect(JSON.stringify(asked.facts)).toMatch(/Ng5/); // and its own board's facts, as before
+  }, 60_000);
+
   it('play_line: the engine builds the line; the coach names at most the first move', async () => {
     await setup('e4 e5 Nf3 Nc6 Bb5 a6 Bxc6 dxc6 Nxe5 Qd4');
     await app.onClientMessage(client, { type: 'coach', action: 'start' });
@@ -460,12 +482,16 @@ describe('the app with a scripted coach (real engine)', () => {
     expect(['mistake', 'blunder']).toContain(focusNode().judged!.label);
     // the reading and the label are saved with the board, and no number reaches the page unasked
     expect(lastState().tree.nodes[lastState().focus]!.judged).toEqual(focusNode().judged);
-    // an opening move is "book", whatever the engine thinks of it
+    // an opening move is "book", unless it is a mistake or worse: a named opening can hold a blunder (D118)
     if (app.book.count > 0) {
       await app.onClientMessage(client, { type: 'nav', to: 'start' });
       await app.onClientMessage(client, { type: 'nav', to: 'next' });
       await until(() => !!focusNode().judged);
-      expect(focusNode().judged).toMatchObject({ label: 'book', sure: true });
+      expect(focusNode().judged).toMatchObject({ label: 'book' });
+      await app.onClientMessage(client, { type: 'load', text: '1. f3 e5 2. g4' });
+      await app.onClientMessage(client, { type: 'nav', to: 'end' });
+      await until(() => !!focusNode().judged);
+      expect(focusNode().judged).toMatchObject({ label: 'blunder', why: 'it allows checkmate in 1' });
     }
   });
 
@@ -705,7 +731,7 @@ describe('the app with a scripted coach (real engine)', () => {
     await app.onClientMessage(client, { type: 'game', action: 'start', bot: 'maia-600', color: 'white' });
     await app.onClientMessage(client, { type: 'game', action: 'move', from: 'd2', to: 'd4' });
     await until(() => !!game && !game.thinking && Object.keys(game.tree.nodes).length === 3);
-    expect(movesTo(lastState().tree, lastState().focus)).toEqual(['e4', 'e5', 'Nf3']); // the analysis board was left alone
+    expect(movesTo(app.session.state.tree, app.session.state.focus)).toEqual(['e4', 'e5', 'Nf3']); // the analysis board was left alone
     // a game in progress is not analysed
     await app.onClientMessage(client, { type: 'game', action: 'analyse' });
     expect(msgs.some((m) => m.type === 'toast' && /Finish or resign the game first/.test(m.text))).toBe(true);
@@ -932,6 +958,9 @@ describe('the app with a scripted coach (real engine)', () => {
     for (const line of repertoireLines('1. e4 e5 2. Nf3 Nc6 3. Bc4 *', 'white').lines) {
       app.db.saveContent(`rep:${rep}|${line.moves.join(' ')}`, { type: 'repertoire', status: 'live', source: 'pasted:2026-11-16', licence: 'own', level: '400–700', engine: 'test', gates: [], body: { ...line, repertoire: rep } } as ContentItem<RepLine>);
     }
+    // the analysis board holds something else: the coach's tools must not look at it from here
+    await app.onClientMessage(client, { type: 'mode', mode: 'analysis' });
+    await app.onClientMessage(client, { type: 'load', text: '1. d4 d5' });
     await app.onClientMessage(client, { type: 'mode', mode: 'openings' });
     await app.onClientMessage(client, { type: 'coach', action: 'stop' });
     // walked to 1.e4 e5: asked with the coach off, the app says so beside the walk
@@ -947,6 +976,8 @@ describe('the app with a scripted coach (real engine)', () => {
     coach.steps.push(async (a, ev) => {
       expect(ev).toMatchObject({ event: 'opening_question', ownerSaid: 'Why is this move played?', youMayNameTheRepertoireMove: true, walk: { reachedBy: '1.e4 e5', theRepertoireMove: 'Nf3', toMove: 'the owner', repliesPrepared: [] }, theRepertoireMove: { move: 'Nf3' } });
       expect(await a.tools.get_state({})).toMatchObject({ mode: 'openings', fen: expect.stringMatching(/^rnbqkbnr\/pppp1ppp\/8\/4p3\/4P3\/8\/PPPP1PPP/), walk: { reachedBy: '1.e4 e5' } });
+      // a move is judged on the walked board (Qh5 is not even possible on the analysis board)
+      expect(await a.tools.check_move({ move: 'Qh5' })).toMatchObject({ ok: true, legal: true, move: 'Qh5' });
       said.push(await a.tools.say({ seq: ev.seq, kind: 'explain', text: '{m:Nf3} develops your knight.', claims: [ev.theRepertoireMove.cite] }));
     });
     msgs = [];
@@ -955,19 +986,24 @@ describe('the app with a scripted coach (real engine)', () => {
     expect(said[0]).toMatchObject({ ok: true });
     expect(fromCoach('coach')[0]).toMatchObject({ walk: true, text: 'Nf3 develops your knight.' });
     expect(fromCoach('coach')[0]!.drill).toBeUndefined();
+    // walked on while the coach was answering: the answer is about a position no longer on the board, and is dropped
+    const late: any[] = [];
+    coach.steps.push(async (a, ev) => {
+      await app.onClientMessage(client, { type: 'opening', action: 'walk', repertoire: rep, moves: ['e2e4', 'e7e5', 'g1f3'] });
+      late.push(await a.tools.say({ seq: ev.seq, kind: 'explain', text: '{m:Nf3} develops your knight.', claims: [ev.theRepertoireMove.cite] }));
+    });
+    msgs = [];
+    await app.onClientMessage(client, { type: 'ask', text: 'Why is this move played?' });
+    await until(() => late.length === 1);
+    expect(late[0]).toMatchObject({ ok: false, stale: true });
+    expect(fromCoach('coach')).toHaveLength(0);
 
     // a card the owner is recalling: the move is hidden from the coach, and naming it is refused
-    // (learnt first with the coach off, so its own events do not take the scripted steps; then made due)
+    // (a line in Practice: a new move is asked at once, D14)
     await app.onClientMessage(client, { type: 'coach', action: 'stop' });
     await app.onClientMessage(client, { type: 'opening', action: 'walk', repertoire: null });
     await app.onClientMessage(client, { type: 'opening', action: 'next' });
-    await until(() => app.openings.view.status === 'learn');
-    const first = app.openings.view;
-    await app.onClientMessage(client, { type: 'opening', action: 'move', from: first.move!.from, to: first.move!.to });
-    await until(() => app.openings.view.status === 'right');
-    app.db.saveCard(first.id!, { ...app.db.getCard(first.id!)!, dueAt: '2000-01-01T00:00:00.000Z' });
-    await app.onClientMessage(client, { type: 'opening', action: 'next' });
-    await until(() => app.openings.view.status === 'ask' && app.openings.view.id === first.id);
+    await until(() => app.openings.view.status === 'ask');
     await app.onClientMessage(client, { type: 'coach', action: 'start' });
     const answer = app.openings.current()!.move.san;
     const tries: any[] = [];
@@ -985,6 +1021,22 @@ describe('the app with a scripted coach (real engine)', () => {
     await until(() => fromCoach('coach').length === 1);
     expect(fromCoach('coach')[0]).toMatchObject({ drill: app.openings.view.id, text: 'Which of your pieces have not moved yet?' });
     expect(fromCoach('coach')[0]!.walk).toBeUndefined();
+    // the line goes on while the coach is answering: the answer is about the move before, and is dropped (D123)
+    const over: any[] = [];
+    const card = app.openings.view.id;
+    coach.steps.push(async (a, ev) => {
+      const { uci } = app.openings.current()!.move;
+      await app.onClientMessage(client, { type: 'opening', action: 'move', from: uci.slice(0, 2), to: uci.slice(2, 4) });
+      await until(() => app.openings.view.status === 'right' && !!app.openings.view.run!.waits); // the line waits while the coach answers; the owner goes on
+      await app.onClientMessage(client, { type: 'opening', action: 'continue' });
+      await until(() => app.openings.view.id !== card);
+      over.push(await a.tools.say({ seq: ev.seq, kind: 'question', text: 'Which of your pieces have not moved yet?', claims: [] }));
+    });
+    msgs = [];
+    await app.onClientMessage(client, { type: 'ask', text: 'What do I play here?' });
+    await until(() => over.length === 1);
+    expect(over[0]).toMatchObject({ ok: false, stale: true });
+    expect(fromCoach('coach')).toHaveLength(0);
 
     await app.onClientMessage(client, { type: 'opening', action: 'close' });
     await app.onClientMessage(client, { type: 'coach', action: 'stop' });
@@ -1148,6 +1200,25 @@ describe("the owner's games and the fair-play guard (real engine)", () => {
     expect(said().at(-1)).toMatchObject({ from: 'system', text: expect.stringMatching(GAME_IN_PROGRESS) });
     expect(said().some((m) => m.from === 'coach')).toBe(false);
     const seq = state().seq;
+    // walking a repertoire (D12) goes by the walked position, not by what the analysis board holds: early on the
+    // coach may speak, and where the game in progress has been it may not
+    const rep = app.db.addRepertoire({ name: 'Walk and guard', colour: 'white', source: 'pasted:2026-12-03', licence: 'own', level: '400–700' });
+    const sans = liveLine.slice(0, 12).map((n) => n.san!);
+    for (const line of repertoireLines(`${sans.map((m, i) => (i % 2 ? m : `${i / 2 + 1}. ${m}`)).join(' ')} *`, 'white').lines) {
+      app.db.saveContent(`rep:${rep}|${line.moves.join(' ')}`, { type: 'repertoire', status: 'live', source: 'pasted:2026-12-03', licence: 'own', level: '400–700', engine: 'test', gates: [], body: { ...line, repertoire: rep } } as ContentItem<RepLine>);
+    }
+    const ucis = liveLine.map((n) => `${n.from}${n.to}`);
+    await send({ type: 'mode', mode: 'openings' });
+    await send({ type: 'opening', action: 'walk', repertoire: rep, moves: ucis.slice(0, 4) });
+    expect(await app.tools.check_move({ move: liveLine[4]!.san! })).toMatchObject({ ok: true, legal: true });
+    await send({ type: 'opening', action: 'walk', repertoire: rep, moves: ucis.slice(0, 12) });
+    msgs = [];
+    await send({ type: 'ask', text: 'what should I play here?' });
+    expect(said().at(-1)).toMatchObject({ from: 'system', text: expect.stringMatching(GAME_IN_PROGRESS) });
+    for (const refused of [await app.tools.get_facts({}), await app.tools.check_move({ move: 'Nf6' })]) expect(refused).toMatchObject({ ok: false, problems: [expect.stringMatching(GAME_IN_PROGRESS)] });
+    await send({ type: 'opening', action: 'walk', repertoire: null });
+    app.db.removeRepertoire(rep);
+    await send({ type: 'mode', mode: 'analysis' });
     for (const refused of [await app.tools.get_facts({}), await app.tools.check_move({ move: 'Nf6' }), await app.tools.play_line({ seq, what: 'best' }), await app.tools.annotate({ seq, show: 'threats' })]) {
       expect(refused).toMatchObject({ ok: false, problems: [expect.stringMatching(GAME_IN_PROGRESS)] });
     }
@@ -1271,6 +1342,12 @@ describe("the owner's games and the fair-play guard (real engine)", () => {
     await send({ type: 'library', action: 'open', id });
     await until(() => review?.gameId === id && review.status === 'done' && review.moments.length === 1, 60_000);
     expect(review!.own).toMatchObject({ state: 'done', marks: [6] });
+    // the app started again with the game still on the board: what was found is there, without another search
+    app.session.touch();
+    const again = new App({ repoRoot: config.repoRoot, dataDir: dir, stockfish: config.stockfish, syzygy: config.syzygy, claudePath: 'unused', openingsDir: config.openingsDir, mcpUrl: 'http://127.0.0.1:1/mcp', cloud: null, sites: fakeSites().http });
+    expect(again.review).toMatchObject({ gameId: id, status: 'done', own: { state: 'done', marks: [6] }, moments: [{ ply: 6 }], numbers: review!.numbers, chart: review!.chart });
+    expect(again.review!.report).toEqual(review!.report);
+    await again.stop();
     await send({ type: 'library', action: 'remove', id });
     expect(app.db.getSelfReview(id)).toBeUndefined();
   });
@@ -2204,6 +2281,7 @@ describe('the drill coach (scripted coach, real engine)', () => {
         ['names the move', () => a.tools.say({ seq: ev.seq, kind: 'nudge', text: 'Try {m:Rd8+}.' })],
         ['gives the answer', () => a.tools.say({ seq: ev.seq, kind: 'answer', text: 'Look at your rooks.' })],
         ['checks the move', () => a.tools.check_move({ move: 'Rd8+' })],
+        ['checks it spelled another way', () => a.tools.check_move({ move: 'Rd2d8' })],
         ['draws on the board', () => a.tools.annotate({ seq: ev.seq, show: 'threats' })],
         ['asks', () => a.tools.say({ seq: ev.seq, kind: 'question', text: 'What are all your checks here?' })],
       ] as const) {
@@ -2212,11 +2290,12 @@ describe('the drill coach (scripted coach, real engine)', () => {
       }
     });
     await send({ type: 'puzzle', action: 'ask_coach' });
-    await until(() => tried.length === 5);
+    await until(() => tried.length === 6);
     expect(tried.map((t) => [t.what, t.ok])).toEqual([
       ['names the move', false],
       ['gives the answer', false],
       ['checks the move', false],
+      ['checks it spelled another way', false],
       ['draws on the board', false],
       ['asks', true],
     ]);
@@ -2257,6 +2336,18 @@ describe('the drill coach (scripted coach, real engine)', () => {
     await until(() => said.length === 1);
     expect(said[0]!.ok).toBe(false);
     expect(said[0]!.problems!.join(' ')).toMatch(/mixed set: the idea is hidden/);
+    // the owner goes on to the next puzzle while the coach is answering: the answer is about the last one, and is dropped (D123)
+    const first = puzzle!.id;
+    const late: { ok: boolean; stale?: boolean }[] = [];
+    coach.steps.push(async (a, ev) => {
+      await send({ type: 'puzzle', action: 'next' });
+      await until(() => puzzle!.id !== first);
+      late.push(await a.tools.say({ seq: ev.seq, kind: 'question', text: 'What are all your checks here?' }));
+    });
+    await send({ type: 'puzzle', action: 'ask_coach' });
+    await until(() => late.length === 1);
+    expect(late[0]).toMatchObject({ ok: false, stale: true });
+    expect(messages.some((m) => m.drill === puzzle!.id)).toBe(false);
     await send({ type: 'puzzle', action: 'close' });
 
     // a streak: a wrong move ends it, and the coach hears nothing of it
@@ -2310,6 +2401,21 @@ describe('the drill coach (scripted coach, real engine)', () => {
     expect(tries[1]).toMatchObject({ ok: true });
     await until(() => messages.some((m) => m.from === 'coach'));
     expect(messages.find((m) => m.from === 'coach')).toMatchObject({ drill: id, text: 'Which of their pieces can still make trouble?' });
+    // the coach's tools look at no other board from here: the analysis board's demo included
+    expect(await app.tools.get_facts({ target: 'demo' })).toMatchObject({ ok: false, problems: [expect.stringMatching(/no demo board on this tab/)] });
+    // started again while the coach is answering: the coach's late answer is about a go that is over, and is dropped (D123)
+    const late: any[] = [];
+    coach.steps.push(async (a, ev) => {
+      await send({ type: 'convert', action: 'resign' });
+      await until(() => app.convert.view.status === 'over');
+      await send({ type: 'convert', action: 'retry_start' });
+      late.push(await a.tools.say({ seq: ev.seq, kind: 'question', text: 'Which of their pieces can still make trouble?', claims: [] }));
+    });
+    messages.length = 0;
+    await send({ type: 'ask', text: 'What now?' });
+    await until(() => late.length === 1);
+    expect(late[0]).toMatchObject({ ok: false, stale: true });
+    expect(messages.some((m) => m.from === 'coach')).toBe(false);
     await send({ type: 'convert', action: 'resign' });
     await send({ type: 'coach', action: 'stop' });
     await send({ type: 'puzzle', action: 'set', set: { kind: 'games' } });
@@ -2331,6 +2437,8 @@ describe('the drill coach (scripted coach, real engine)', () => {
     coach.steps.push(async (a, ev) => {
       expect(ev).toMatchObject({ event: 'drill_question', drill: 'safety', ownerSaid: 'Is it safe?', youMayGiveTheAnswer: false });
       expect(await a.tools.get_state({})).toMatchObject({ mode: 'puzzles', drill: 'safety' });
+      // the question is open: no move is judged (and certainly not on the analysis board)
+      expect(await a.tools.check_move({ move: 'Nf3' })).toMatchObject({ ok: false, problems: [expect.stringMatching(/still working on this/)] });
       tries.push(await a.tools.say({ seq: ev.seq, kind: 'nudge', text: 'Look at {m:Qxf7#}.', claims: [] }));
       tries.push(await a.tools.say({ seq: ev.seq, kind: 'nudge', text: 'I would not call it safe.', claims: [] }));
       // the move asked about is on the question's own board, one move back: it may be named here too
@@ -2353,7 +2461,61 @@ describe('the drill coach (scripted coach, real engine)', () => {
     await send({ type: 'ask', text: 'What now?' });
     await until(() => later.length === 1);
     expect(later[0]).toMatchObject({ ok: true });
+    const other = { fen: '4k3/8/8/8/8/2n5/8/R3K3 w - - 0 1', question: 'is_safe' as const, candidates: [{ san: 'Rb1', safe: false, why: 'Rb1 loses a rook to Nxb1.' }], played: 'Rb1' };
+    app.db.saveContent('game:995#7|safety|is_safe|Rb1', { type: 'safety', status: 'live', source: 'game:995#7', licence: 'own', level: '400–700', gates: [gateV1Safety(other), { gate: 'V6', result: 'pass' }], body: other } as never);
+    // the next question is on the board: the coach's late answer is about a go that is over, and is dropped (D123)
+    const late: any[] = [];
+    coach.steps.push(async (a, ev) => {
+      await send({ type: 'safety', action: 'answer', safe: false });
+      await send({ type: 'safety', action: 'next' });
+      expect(app.safety.view.id).not.toBe(id);
+      late.push(await a.tools.say({ seq: ev.seq, kind: 'question', text: 'Which of their pieces can still make trouble?', claims: [] }));
+    });
+    messages.length = 0;
+    await send({ type: 'ask', text: 'And now?' });
+    await until(() => late.length === 1);
+    expect(late[0]).toMatchObject({ ok: false, stale: true });
+    expect(messages.some((m) => m.from === 'coach')).toBe(false);
     await send({ type: 'safety', action: 'close' });
+    await send({ type: 'coach', action: 'stop' });
+    await send({ type: 'puzzle', action: 'set', set: { kind: 'games' } });
+  });
+
+  it("asked on what's the threat, it names no move of theirs, judges none, and a late answer is dropped (D105, D123)", async () => {
+    const threats = [
+      await threatItem(app.facts, { fenBefore: 'r1bqkbnr/pppp1ppp/2n5/4p2Q/2B1P3/8/PPPP1PPP/RNB1K1NR b KQkq - 3 3', san: 'Nf6', best: 'g6', lastMove: { san: 'Bc4', from: 'f1', to: 'c4' } }),
+      await threatItem(app.facts, { fenBefore: 'rnb1kbnr/ppp1pppp/8/3q4/8/2N5/PPPP1PPP/R1BQKBNR b KQkq - 1 3', san: 'Nf6', best: 'Qa5' }),
+    ];
+    for (const [i, body] of threats.entries()) app.db.saveContent(`game:994#${i}|threat`, { type: 'threat', status: 'live', source: `game:994#${i}`, licence: 'own', level: '400–700', gates: [gateV1Threat(body!), { gate: 'V6', result: 'pass' }], body } as never);
+    await send({ type: 'mode', mode: 'puzzles' });
+    await send({ type: 'puzzle', action: 'set', set: { kind: 'threat' } });
+    if (app.threat.view.status !== 'naming') await send({ type: 'threat', action: 'next' });
+    expect(app.threat.view.status).toBe('naming');
+    const id = app.threat.view.id;
+    const theirs = threats.find((x) => app.db.getContent(id!)!.body.fen === x!.fen)!.threat.san;
+    await send({ type: 'coach', action: 'start' });
+    const tries: any[] = [];
+    coach.steps.push(async (a, ev) => {
+      expect(ev).toMatchObject({ event: 'drill_question', drill: 'threat', youMayGiveTheAnswer: false, about: { threat: null } });
+      expect(await a.tools.check_move({ move: theirs })).toMatchObject({ ok: false, problems: [expect.stringMatching(/still working on this/)] });
+      tries.push(await a.tools.say({ seq: ev.seq, kind: 'nudge', text: `Look at {m:${theirs}}.`, claims: [] }));
+      tries.push(await a.tools.say({ seq: ev.seq, kind: 'question', text: 'What did their last move start to attack?', claims: [] }));
+    });
+    await send({ type: 'ask', text: 'What are they threatening?' });
+    await until(() => tries.length === 2);
+    expect(tries.map((t) => t.ok)).toEqual([false, true]);
+    // the next one is on the board: the coach's late answer is about a go that is over, and is dropped (D123)
+    const late: any[] = [];
+    coach.steps.push(async (a, ev) => {
+      await send({ type: 'threat', action: 'next' });
+      late.push(await a.tools.say({ seq: ev.seq, kind: 'question', text: 'Which of their pieces can still make trouble?', claims: [] }));
+    });
+    messages.length = 0;
+    await send({ type: 'ask', text: 'And now?' });
+    await until(() => late.length === 1);
+    expect(late[0]).toMatchObject({ ok: false, stale: true });
+    expect(messages.some((m) => m.from === 'coach')).toBe(false);
+    await send({ type: 'threat', action: 'close' });
     await send({ type: 'coach', action: 'stop' });
     await send({ type: 'puzzle', action: 'set', set: { kind: 'games' } });
   });
@@ -2569,6 +2731,254 @@ describe('the sparring coach (scripted coach, real engine)', () => {
   });
 });
 
+// PLAN WP 7.9 (F10): a game against the coach, with a scripted coach: it talks on every move, answers
+// the chat, and gives the engine's move only when the hint ladder has come to it.
+describe('a game against the coach (scripted coach, real engine)', () => {
+  let dir: string;
+  let app: App;
+  let coach: ScriptedCoach;
+  let transports = 0;
+  const messages: CoachMessage[] = [];
+  const client = {
+    send: (m: ServerMsg) => {
+      if (m.type === 'coach_msg') messages.push(m.message);
+    },
+  };
+  const send = (m: Parameters<App['onClientMessage']>[1]) => app.onClientMessage(client, m);
+  const until = async (test: () => boolean, ms = 60_000) => {
+    const t0 = Date.now();
+    while (!test()) {
+      if (Date.now() - t0 > ms) throw new Error('timed out waiting');
+      await sleep(20);
+    }
+  };
+  const seen = (kind: string) => coach.seen.filter((e) => e.event === kind);
+  const plies = () => Object.keys(app.play.game.tree.nodes).length - 1;
+  const said = () => messages.filter((m) => m.spar === app.play.game.gameNo);
+  /** The coach's next answer: these calls, and what became of each. */
+  const tried = () => {
+    const out: { ok: boolean; problems?: string[] }[] = [];
+    const step = (check: (ev: Record<string, any>) => void, ...says: { kind: string; text: string; claims?: string[] }[]) =>
+      coach.steps.push(async (a, ev) => {
+        check(ev);
+        for (const s of says) {
+          const r = await a.tools.say({ seq: ev.seq, ...s } as never);
+          out.push({ ok: r.ok !== false, problems: (r as { problems?: string[] }).problems });
+        }
+      });
+    return { out, step };
+  };
+  // the coach's moves come from here: a script, then the first legal move
+  let script: string[] = [];
+  const bot: MoveSource = {
+    state: 'ready',
+    probabilities: async (req) => {
+      const r = playLine(req.startFen, req.moves);
+      if (!r.ok) throw new Error('bad history');
+      const fen = r.fens.at(-1)!;
+      const legal = legalMoves(mustPosition(fen)).map((m) => m.uci);
+      const forGame = app.play.game.status === 'playing' && app.play.game.thinking;
+      const want = forGame ? script.shift() : undefined;
+      return [{ uci: want && legal.includes(want) ? want : legal[0]!, p: 1 }];
+    },
+    stop: () => {},
+  };
+
+  beforeAll(async () => {
+    dir = mkdtempSync(path.join(tmpdir(), 'cc-coachgame-'));
+    app = new App({
+      repoRoot: config.repoRoot,
+      dataDir: dir,
+      stockfish: config.stockfish,
+      syzygy: config.syzygy,
+      claudePath: 'unused',
+      openingsDir: config.openingsDir,
+      mcpUrl: 'http://127.0.0.1:1/mcp',
+      cloud: null,
+      botSource: bot,
+      botNoDelay: true,
+      makeTransport: (events) => {
+        transports++;
+        coach = new ScriptedCoach(events);
+        coach.app = app;
+        return coach;
+      },
+    });
+    app.engine.signature = 'test';
+    app.addClient(client);
+  });
+  afterAll(async () => {
+    await app.stop();
+    rmSync(dir, { recursive: true, force: true });
+  });
+
+  it('"play me" in the analysis chat offers a game; the side chosen starts it on the Play tab, with the coach on and one greeting', async () => {
+    await send({ type: 'ask', text: 'Play me' });
+    expect(messages.at(-1)).toMatchObject({ from: 'system', text: 'Yes, let us play. Which side do you want?', choices: ['I play White', 'I play Black'] });
+    expect(app.play.game.status).toBe('idle');
+    await send({ type: 'ask', text: 'No ill play white you play black' });
+    expect(app.play.game).toMatchObject({ status: 'playing', coached: true, you: 'white', bot: { name: 'The coach' } });
+    expect(app.mode).toBe('play');
+    await until(() => seen('spar_start').length > 0);
+    await sleep(200);
+    expect(seen('spar_start')).toHaveLength(1);
+    expect(seen('spar_start')[0]).toMatchObject({ game: { youAreTheOpponent: true, youPlay: 'black', ownerPlays: 'white', youMayNameTheOwnersMoves: false } });
+    expect(transports).toBe(1);
+  });
+
+  it('it has a word on every move; a move of the owner\'s is refused, "my" is its own side', async () => {
+    script = ['e7e5'];
+    await send({ type: 'game', action: 'move', from: 'e2', to: 'e4' });
+    await until(() => plies() === 2 && !app.play.game.thinking && seen('spar_turn').length === 1);
+    script = ['b8c6'];
+    const t = tried();
+    t.step(
+      (ev) => expect(ev).toMatchObject({ event: 'spar_turn', ownersLastMove: { move: 'Nf3', quality: expect.any(String), cite: expect.any(String) }, game: { yourLastMove: 'Nc6', ownersTurn: true } }),
+      { kind: 'nudge', text: 'Try {m:Bc4} here.' },
+      { kind: 'answer', text: 'Develop your pieces.' },
+      { kind: 'question', text: 'What does my knight on {sq:f3} do?' },
+      { kind: 'question', text: 'What does my knight on {sq:c6} guard?' },
+    );
+    await send({ type: 'game', action: 'move', from: 'g1', to: 'f3' });
+    await until(() => t.out.length === 4);
+    expect(t.out.map((x) => x.ok)).toEqual([false, false, false, true]);
+    expect(t.out[0]!.problems!.join(' ')).toMatch(/do not name or suggest a move they could play/);
+    expect(said().at(-1)).toMatchObject({ from: 'coach', kind: 'question' });
+  });
+
+  it('the hint goes question, nudge, then the engine\'s move with its arrow, which the coach may then name', async () => {
+    for (const give of ['question', 'nudge'] as const) {
+      const t = tried();
+      t.step((ev) => expect(ev).toMatchObject({ event: 'spar_ask', giveNow: give }), { kind: give, text: 'Look at your bishops.' });
+      await send({ type: 'game', action: 'help', what: 'hint' });
+      await until(() => t.out.length === 1);
+      expect(app.play.game.help!.arrow).toBeUndefined();
+    }
+    const t = tried();
+    let move = '';
+    coach.steps.push(async (a, ev) => {
+      expect(ev).toMatchObject({ event: 'spar_ask', giveNow: 'answer', theMove: expect.any(String) });
+      move = ev.theMove;
+      const cite = ev.facts.facts.find((f: { type: string }) => f.type === 'best_move').id;
+      const r = await a.tools.say({ seq: ev.seq, kind: 'answer', text: `The move is {m:${move}}.`, claims: [cite] });
+      t.out.push({ ok: r.ok !== false, problems: (r as { problems?: string[] }).problems });
+    });
+    await send({ type: 'game', action: 'help', what: 'hint' });
+    await until(() => t.out.length === 1);
+    expect(t.out[0]).toMatchObject({ ok: true });
+    expect(app.play.game.help).toMatchObject({ level: 3, arrow: [expect.any(String), expect.any(String)] });
+    expect(app.play.game.helps).toBe(3);
+  });
+
+  it('the chat: two questions on one position are both answered; a move the owner named may be judged, another may not', async () => {
+    await send({ type: 'game', action: 'move', from: 'f1', to: 'c4' }); // the help is for the position it was asked in
+    await until(() => plies() === 6 && !app.play.game.thinking && seen('spar_turn').length === 3);
+    await sleep(100);
+    expect(app.play.game.help).toBeUndefined();
+    const before = seen('spar_ask').length;
+    const judged: (boolean | undefined)[] = [];
+    coach.steps.push(async (a, ev) => {
+      expect(ev).toMatchObject({ event: 'spar_ask', giveNow: 'explain', ownerSaid: 'is d3 a good move here?' });
+      judged.push(((await a.tools.check_move({ move: 'd3' })) as { ok?: boolean }).ok !== false);
+      judged.push(((await a.tools.check_move({ move: 'a3' })) as { ok?: boolean }).ok !== false);
+      await a.tools.say({ seq: ev.seq, kind: 'question', text: 'What would {m:d3} guard?' });
+    });
+    coach.steps.push(async (a, ev) => {
+      expect(ev).toMatchObject({ giveNow: 'explain', ownerSaid: 'what is a fork?' });
+      await a.tools.say({ seq: ev.seq, kind: 'general', text: 'A fork is one move that attacks two things at once.' });
+    });
+    await send({ type: 'ask', text: 'is d3 a good move here?' });
+    await send({ type: 'ask', text: 'what is a fork?' });
+    await until(() => seen('spar_ask').length === before + 2 && said().at(-1)?.kind === 'general');
+    expect(judged).toEqual([true, false]);
+    // none of it is on the analysis board's thread
+    expect(messages.filter((m) => m.from === 'coach' && m.spar === undefined)).toEqual([]);
+  });
+
+  it('"never" keeps the engine\'s move back; asking for a move in the chat is the hint ladder', async () => {
+    await send({ type: 'setting', key: 'play.coachAnswers', value: 'never' });
+    const t = tried();
+    t.step((ev) => expect(ev).toMatchObject({ giveNow: 'question', ownerSaid: 'what should I play?' }), { kind: 'question', text: 'What are your checks and captures?' });
+    await send({ type: 'ask', text: 'what should I play?' });
+    await until(() => t.out.length === 1);
+    t.step((ev) => expect(ev).toMatchObject({ giveNow: 'nudge' }), { kind: 'nudge', text: 'Look at your bishops.' });
+    await send({ type: 'game', action: 'help', what: 'tell' });
+    await until(() => t.out.length === 2);
+    t.step((ev) => expect(ev).toMatchObject({ giveNow: 'nudge' }), { kind: 'nudge', text: 'Look at your king.' });
+    await send({ type: 'game', action: 'help', what: 'hint' });
+    await until(() => t.out.length === 3);
+    expect(app.play.game.help).toEqual({ level: 2 });
+    await send({ type: 'setting', key: 'play.coachAnswers', value: 'ladder' });
+  });
+
+  it('the fair-play guard holds: a position of a game still being played gets no words and no move', async () => {
+    const guard = app.library.guard;
+    app.library.guard = () => ({ how: 'now', game: { site: 'lichess', white: 'me', black: 'them' } }) as never;
+    try {
+      const n = coach.seen.length;
+      await send({ type: 'game', action: 'help', what: 'tell' });
+      await until(() => messages.at(-1)?.from === 'system');
+      expect(messages.at(-1)!.text).toMatch(/does not help with a game that is still being played/);
+      expect(coach.seen.length).toBe(n);
+      expect(app.play.game.help?.arrow).toBeUndefined();
+    } finally {
+      app.library.guard = guard;
+    }
+  });
+
+  it('with the coach stopped the checked facts answer by themselves', async () => {
+    await send({ type: 'coach', action: 'stop' });
+    const n = said().length;
+    await send({ type: 'game', action: 'help', what: 'tell' });
+    await until(() => said().length >= n + 2);
+    expect(said().at(-1)).toMatchObject({ from: 'coach', source: 'scripted' });
+    expect(app.play.game.help).toMatchObject({ level: 3, arrow: [expect.any(String), expect.any(String)] });
+  });
+
+  it('a second game: one greeting again; the end is said, and after it the review is pointed to', async () => {
+    await send({ type: 'game', action: 'resign' });
+    await send({ type: 'game', action: 'new' });
+    await send({ type: 'coach', action: 'start' });
+    script = ['e2e4', 'g1f3', 'f3g5'];
+    await send({ type: 'game', action: 'coach', color: 'black' });
+    await until(() => seen('spar_start').length > 0 && plies() === 1 && !app.play.game.thinking);
+    await sleep(200);
+    expect(seen('spar_start')).toHaveLength(1);
+    // a queen given away: the question that comes with the offer to take it back, and no second one
+    await send({ type: 'game', action: 'move', from: 'e7', to: 'e5' });
+    await until(() => plies() === 3 && seen('spar_turn').length === 1);
+    await send({ type: 'game', action: 'move', from: 'd8', to: 'g5' });
+    await until(() => plies() === 5 && seen('spar_blunder').length === 1);
+    await sleep(500);
+    expect(app.play.game.offer).toBeDefined();
+    expect(seen('spar_turn')).toHaveLength(1);
+    const t = tried();
+    coach.steps.length = 0;
+    t.step((ev) => expect(ev).toMatchObject({ event: 'spar_end', game: { result: 'You resigned.' } }), { kind: 'summary', text: 'Thank you for the game.' });
+    await send({ type: 'game', action: 'resign' });
+    await until(() => t.out.length === 1);
+    expect(t.out[0]!.ok).toBe(true);
+    await send({ type: 'ask', text: 'where did I go wrong?' });
+    await until(() => messages.at(-1)?.from === 'system');
+    expect(messages.at(-1)!.text).toMatch(/The game is over/);
+  });
+
+  it('against a bot it is the sparring coach again, and "play me" waits while a game is on', async () => {
+    const n = transports;
+    await send({ type: 'game', action: 'new' });
+    await send({ type: 'game', action: 'start', bot: app.play.botsView().bots[0]!.id, color: 'white' });
+    await until(() => transports === n + 1);
+    await send({ type: 'mode', mode: 'analysis' });
+    await send({ type: 'ask', text: 'play me' });
+    expect(messages.at(-1)).toMatchObject({ from: 'system', choices: ['Open my game'] });
+    await send({ type: 'ask', text: 'Open my game' });
+    expect(app.mode).toBe('play');
+    expect(app.play.game.coached).toBeUndefined();
+    await send({ type: 'game', action: 'resign' });
+    await send({ type: 'coach', action: 'stop' });
+  });
+});
+
 // PLAN WP 7.8: the move to teach, from a model of human play when it runs; the engine-style bots' search.
 describe('the move to teach, by people (real engine)', () => {
   let dir: string;
@@ -2672,6 +3082,8 @@ describe('the endgame coach (scripted coach, real engine)', () => {
     if (!read.ok) throw new Error(read.reason);
     const id = app.db.saveContent('endgame:qm-corner', { type: 'endgame', status: 'live', source: 'file:content/endgames.json#qm-corner', licence: 'project', level: '400–700', engine: 'test', gates: [], body: read.item } as ContentItem<unknown>);
     await send({ type: 'coach', action: 'start' });
+    // the stalemate is played on purpose: not held back first (I8)
+    await send({ type: 'setting', key: 'endgames.warnings', value: false });
     await send({ type: 'mode', mode: 'endgames' });
     // on the Endgames tab the coach that is on becomes the endgame coach
     expect(transports).toBe(2);
@@ -2717,6 +3129,18 @@ describe('the endgame coach (scripted coach, real engine)', () => {
     expect(messages.at(-1)).toMatchObject({ from: 'coach', kind: 'explain', drill: id });
     // the help asked for was counted as a hint
     expect(app.db.attemptsOf(id).at(-1)).toMatchObject({ result: 'shown', hints: 1 });
+    // started again while the coach is answering: the coach's late answer is about a go that is over, and is dropped (D123)
+    await send({ type: 'endgame', action: 'start', id });
+    const late: any[] = [];
+    coach.steps.push(async (a, ev) => {
+      await send({ type: 'endgame', action: 'start', id });
+      late.push(await a.tools.say({ seq: ev.seq, kind: 'question', text: 'Which of their pieces can still make trouble?', claims: [] }));
+    });
+    messages.length = 0;
+    await send({ type: 'endgame', action: 'ask' });
+    await until(() => late.length === 1);
+    expect(late[0]).toMatchObject({ ok: false, stale: true });
+    expect(messages.some((m) => m.from === 'coach')).toBe(false);
     await send({ type: 'endgame', action: 'close' });
     await send({ type: 'coach', action: 'stop' });
   }, 120_000);

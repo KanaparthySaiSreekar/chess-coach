@@ -1,0 +1,824 @@
+{
+  "about": "The lessons (feature F1; CONTENT §8; PLAN WP 9.2, 9.8), in teaching order. Each one is shown first (worked example), tried once (matching problem), practised on its theme, then mixed with others; an ending is played out on the Endgames tab instead. Every move, assertion and sentence goes through the gates before a lesson is used: node tools/lesson.ts check. The words are said to the side that moves first in the example.",
+  "lessons": [
+    {
+      "id": "thinking-routine",
+      "band": "400–700",
+      "title": "The thinking routine",
+      "about": "Four questions to ask before every move, in the same order each time.",
+      "habit": "missed_threat",
+      "steps": [
+        {
+          "kind": "worked_example",
+          "fen": "r1bqkb1r/pppp1ppp/2n2n2/4p1N1/2B1P3/8/PPPP1PPP/RNBQK2R b KQkq - 5 4",
+          "line": ["d5", "exd5", "Na5"],
+          "words": [
+            "Their knight has just jumped to {sq:g5}. Question one, every move: what do they want? The knight and the bishop on {sq:c4} both attack your pawn on {sq:f7}.",
+            "Question two: which checks, captures and threats do you have? {m:d5} gets in the way of the bishop and attacks it. Question three was to compare it with one other move.",
+            "They took the pawn. Now ask the same questions again, from the top.",
+            "{m:Na5} attacks the bishop. Question four, before you let go of the piece: what can they do to you now? That is the routine: their threat, your forcing moves, two candidates, one last look."
+          ],
+          "assert": [{ "is": "sound" }]
+        },
+        {
+          "kind": "matching_problem",
+          "problems": [
+            {
+              "fen": "r1bqk1nr/pppp1ppp/2n5/2b1p1N1/2B1P3/8/PPPP1PPP/RNBQK2R b KQkq - 5 4",
+              "solution": ["Qxg5"],
+              "ask": "Their knight has just jumped to {sq:g5}. What does it want, and what are your captures?",
+              "explanation": "{m:Qxg5} takes their knight, and nothing takes back."
+            }
+          ]
+        },
+        { "kind": "theme_set", "from": { "themes": ["hangingPiece", "mateIn1"], "rating": [400, 700], "count": 4 } },
+        { "kind": "mixed_set", "from": { "themes": ["mateIn1", "hangingPiece", "fork"], "rating": [400, 700], "count": 3 } }
+      ]
+    },
+    {
+      "id": "hanging-pieces",
+      "band": "400–700",
+      "title": "Free pieces",
+      "about": "Spot a piece that nothing protects, theirs and yours.",
+      "motif": "hangingPiece",
+      "habit": "missed_free_material",
+      "steps": [
+        {
+          "kind": "worked_example",
+          "fen": "rn1qk2r/ppp2ppp/4pn2/3p1b2/1bPP1B2/1Q2P3/PP3PPP/RN2KBNR w KQkq - 3 6",
+          "line": ["Qxb4"],
+          "words": [
+            "Their bishop on {sq:b4} gives check. Before you run, look at the piece itself: does anything protect it?",
+            "Nothing did, so {m:Qxb4} wins a bishop for nothing. A piece that nobody protects is hanging. Look for one after every move they make."
+          ],
+          "assert": [{ "is": "check", "at": 0 }, { "is": "wins", "piece": "bishop" }, { "is": "only_move" }]
+        },
+        { "kind": "matching_problem", "from": { "ids": ["AUrQY"] } },
+        { "kind": "theme_set", "from": { "themes": ["hangingPiece"], "rating": [450, 800], "count": 5 } },
+        { "kind": "mixed_set", "from": { "themes": ["hangingPiece", "mateIn1"], "rating": [450, 750], "count": 4 } }
+      ]
+    },
+    {
+      "id": "blunder-check",
+      "band": "400–700",
+      "title": "One last look",
+      "about": "Before you let go of the piece: what can they do now?",
+      "habit": "no_safety_check",
+      "needs": ["hanging-pieces"],
+      "steps": [
+        {
+          "kind": "worked_example",
+          "fen": "r1bqkbnr/pppp1ppp/8/4p3/2BnP3/5N2/PPPP1PPP/RNBQK2R w KQkq - 4 4",
+          "line": ["Nxe5", "Qg5"],
+          "wrong": [0],
+          "words": [
+            "Their pawn on {sq:e5} looks free, and it is tempting to take it at once.",
+            "This is the mistake. The move is played, and only now do we look at what they can do.",
+            "{m:Qg5} attacks two things at once: your knight on {sq:e5} and your pawn on {sq:g2}. You cannot look after both."
+          ],
+          "assert": [{ "is": "wins", "piece": "pawn", "at": 1 }]
+        },
+        {
+          "kind": "worked_example",
+          "fen": "r1bqkbnr/pppp1ppp/8/4p3/2BnP3/5N2/PPPP1PPP/RNBQK2R w KQkq - 4 4",
+          "line": ["Nxd4", "exd4", "O-O"],
+          "words": [
+            "The same position. This time we ask first: after your move, what are their checks, captures and attacks?",
+            "{m:Nxd4} trades the knight that was the trouble.",
+            "They took back.",
+            "Your king is safe, and nothing of yours can be taken for free. One last look takes five seconds, and it saves more games than anything else."
+          ],
+          "assert": [{ "is": "sound" }]
+        },
+        {
+          "kind": "matching_problem",
+          "problems": [
+            {
+              "fen": "4r1k1/ppp2ppp/8/8/8/2P5/PP3PPP/3R2K1 w - - 0 1",
+              "solution": ["Kf1"],
+              "accepted": ["g3", "f3", "h3", "f4", "g4", "h4"],
+              "free": true,
+              "ask": "Your rook would like to go to {sq:d7}. First, one last look: what could their rook do to your king? Play a move that deals with it.",
+              "explanation": "Their rook was ready to go to {sq:e1}. After {m:Kf1} your king guards that square itself."
+            }
+          ]
+        },
+        { "kind": "theme_set", "from": { "ids": ["n9ZPi", "TDcUE", "JFlAI"] } },
+        { "kind": "mixed_set", "from": { "themes": ["hangingPiece", "mateIn1", "defensiveMove"], "rating": [450, 800], "count": 3 } }
+      ]
+    },
+    {
+      "id": "counting",
+      "band": "400–700",
+      "title": "Count before you take",
+      "about": "How many attack it, how many protect it?",
+      "habit": "seemed_safe",
+      "needs": ["hanging-pieces"],
+      "steps": [
+        {
+          "kind": "worked_example",
+          "fen": "r4rk1/ppp2ppp/5n2/3n4/8/2N3P1/PPP2P1P/2BR1RK1 w - - 0 1",
+          "line": ["Nxd5", "Nxd5", "Rxd5"],
+          "words": [
+            "Look at their knight on {sq:d5}. Count who attacks it: your knight and your rook, two. Now count who protects it: only their other knight, one.",
+            "Two against one, so you start taking.",
+            "They took back.",
+            "And you take again. You gave one knight and got two: you win a knight. More attackers than protectors means it can be taken."
+          ],
+          "assert": [{ "is": "wins", "piece": "knight" }]
+        },
+        {
+          "kind": "worked_example",
+          "fen": "r1bqkb1r/ppp2ppp/2np1n2/4p3/2B1P3/3P1N2/PPP2PPP/RNBQK2R w KQkq - 0 5",
+          "line": ["Nxe5", "dxe5"],
+          "wrong": [0],
+          "words": [
+            "Now their pawn on {sq:e5}. One piece of yours attacks it, the knight. Two protect it: their pawn on {sq:d6} and their knight on {sq:c6}.",
+            "This is the mistake: one attacker against two protectors.",
+            "You lose a knight for a pawn. When they have as many protectors as you have attackers, or more, count again before you take."
+          ],
+          "assert": [{ "is": "wins", "piece": "pawn", "at": 1 }]
+        },
+        {
+          "kind": "matching_problem",
+          "problems": [
+            {
+              "fen": "r1b1r1k1/ppp2ppp/5n2/8/4N3/2N5/PPP2PPP/R4RK1 b - - 0 1",
+              "solution": ["Nxe4", "Nxe4", "Rxe4"],
+              "ask": "Count around their knight on {sq:e4}: who attacks it, and who protects it? Then decide.",
+              "explanation": "Two of your pieces attack it and one protects it, so {m:Nxe4} wins a knight."
+            }
+          ]
+        },
+        { "kind": "theme_set", "from": { "ids": ["65ziN", "OegQO", "9t4lt", "eO5mB"] } },
+        { "kind": "mixed_set", "from": { "themes": ["hangingPiece", "mateIn1", "defensiveMove"], "rating": [450, 800], "count": 3 } }
+      ]
+    },
+    {
+      "id": "escaping-check",
+      "band": "400–700",
+      "title": "Three ways out of check",
+      "about": "Take it, block it, or move the king: look at all three.",
+      "steps": [
+        {
+          "kind": "worked_example",
+          "fen": "rnb1kbnr/ppp1pppp/8/4q3/8/2N5/PPPP1PPP/R1BQKBNR w KQkq - 2 4",
+          "line": ["Be2"],
+          "words": [
+            "Their queen gives check. There are three ways out: take the piece, put something in between, or move the king. Nothing of yours can take the queen here.",
+            "{m:Be2} blocks the check, and it brings a new piece out at the same time. Moving the king would have lost the right to castle."
+          ],
+          "assert": [{ "is": "check", "at": 0 }, { "is": "sound" }]
+        },
+        { "kind": "matching_problem", "from": { "ids": ["q9Ugz"] } },
+        { "kind": "theme_set", "from": { "ids": ["S6tSJ", "tPprt", "bRRpX", "sxcLc"] } },
+        { "kind": "mixed_set", "from": { "themes": ["defensiveMove", "hangingPiece", "mateIn1"], "rating": [450, 800], "count": 3 } }
+      ]
+    },
+    {
+      "id": "mate-in-one",
+      "band": "400–700",
+      "title": "Checkmate in one",
+      "about": "Look at every check: does the king have a way out?",
+      "motif": "mateIn1",
+      "steps": [
+        {
+          "kind": "worked_example",
+          "fen": "2r4k/pp5p/2p2N2/6P1/8/7R/PPP2r2/2K5 w - - 0 32",
+          "line": ["Rxh7#"],
+          "words": [
+            "Start with your checks. For each one, ask three things: can they take the piece, can they block, can the king run?",
+            "{m:Rxh7#} is checkmate. Your knight protects the rook, so the king cannot take it, and the knight guards {sq:g8} too. Two pieces working together do the job."
+          ],
+          "assert": [{ "is": "checkmate" }, { "is": "only_move" }]
+        },
+        { "kind": "matching_problem", "from": { "ids": ["afv65"] } },
+        { "kind": "theme_set", "from": { "themes": ["mateIn1"], "rating": [400, 750], "count": 6 } },
+        { "kind": "mixed_set", "from": { "themes": ["mateIn1", "hangingPiece"], "rating": [450, 750], "count": 4 } }
+      ]
+    },
+    {
+      "id": "back-rank",
+      "band": "400–700",
+      "title": "The back-rank mate",
+      "about": "A king locked in by its own pawns: give the mate, and prevent it.",
+      "motif": "backRankMate",
+      "needs": ["mate-in-one"],
+      "steps": [
+        {
+          "kind": "worked_example",
+          "fen": "1r2R3/Q1p3pk/7p/8/8/8/P4PPP/6K1 b - - 0 26",
+          "line": ["Rb1+", "Re1", "Rxe1#"],
+          "words": [
+            "Look at their king on {sq:g1}. Its own three pawns stand in front of it, so it can only move along the back rank.",
+            "{m:Rb1+} gives check along that rank.",
+            "They can only put a rook in the way.",
+            "{m:Rxe1#} is checkmate. The king has no square: its own pawns are the wall."
+          ],
+          "assert": [{ "is": "checkmate" }, { "is": "only_move" }]
+        },
+        {
+          "kind": "worked_example",
+          "fen": "3r2k1/5ppp/8/8/8/2R5/5PPP/6K1 w - - 0 1",
+          "line": ["h3"],
+          "words": [
+            "Now it is your king that is locked in. Their rook would like to go to {sq:d1}.",
+            "{m:h3} gives your king a square to run to. One quiet pawn move, and the back rank is safe."
+          ],
+          "assert": [{ "is": "sound" }]
+        },
+        { "kind": "matching_problem", "from": { "ids": ["cSq0q"] } },
+        { "kind": "theme_set", "from": { "themes": ["backRankMate"], "rating": [450, 850], "count": 5 } },
+        { "kind": "mixed_set", "from": { "themes": ["backRankMate", "hangingPiece", "mateIn1"], "rating": [450, 800], "count": 4 } }
+      ]
+    },
+    {
+      "id": "fork",
+      "band": "400–700",
+      "title": "The fork",
+      "about": "One piece attacks two things: they can only save one.",
+      "motif": "fork",
+      "needs": ["hanging-pieces"],
+      "steps": [
+        {
+          "kind": "worked_example",
+          "fen": "3r2k1/3P1ppp/1p2p3/1P6/Pn3P2/6PP/5KB1/2R5 b - - 2 34",
+          "line": ["Nd3+", "Ke3", "Nxc1"],
+          "words": [
+            "Look at their king on {sq:f2} and their rook on {sq:c1}. Is there one square from which your knight attacks both?",
+            "{m:Nd3+} is a fork: the knight attacks the king and the rook at the same time. The king must move, because it is check.",
+            "The king is safe, but the rook is still attacked.",
+            "You win a rook. When the attack comes with check, they have no time to save the other piece."
+          ],
+          "assert": [{ "is": "wins", "piece": "rook" }, { "is": "only_move" }]
+        },
+        { "kind": "matching_problem", "from": { "ids": ["86i60"] } },
+        { "kind": "theme_set", "from": { "themes": ["fork"], "rating": [500, 850], "count": 5 } },
+        { "kind": "mixed_set", "from": { "themes": ["fork", "hangingPiece", "mateIn1", "backRankMate"], "rating": [450, 850], "count": 4 } }
+      ]
+    },
+    {
+      "id": "queen-mate",
+      "band": "400–700",
+      "title": "Mate with the queen",
+      "about": "King and queen against a lone king, from any start.",
+      "steps": [
+        {
+          "kind": "worked_example",
+          "fen": "3k4/7Q/8/4K3/8/8/8/8 w - - 0 1",
+          "line": ["Kd6", "Kc8", "Qc7#"],
+          "words": [
+            "Your queen already holds their king on the edge of the board. She cannot give mate alone, so the king has to help.",
+            "The king comes up. Their king still has a square to go to: look for one before every move that is not a check.",
+            "Their king steps to {sq:c8}.",
+            "{m:Qc7#} is checkmate: the queen stands right next to their king, and your king protects her."
+          ],
+          "assert": [{ "is": "checkmate" }]
+        },
+        {
+          "kind": "matching_problem",
+          "problems": [
+            {
+              "fen": "6k1/8/6K1/8/8/8/3Q4/8 w - - 0 1",
+              "solution": ["Qd8#"],
+              "ask": "Your king is close enough to help. Give mate.",
+              "explanation": "{m:Qd8#} is checkmate: your king guards the squares in front of theirs."
+            }
+          ]
+        },
+        { "kind": "endgame", "topic": "queen-mate", "solve": 2 }
+      ]
+    },
+    {
+      "id": "stalemate",
+      "band": "400–700",
+      "title": "Do not let them off: stalemate",
+      "about": "No legal move and no check is a draw, however much you are ahead.",
+      "needs": ["queen-mate"],
+      "steps": [
+        {
+          "kind": "worked_example",
+          "fen": "7k/8/5K2/6Q1/8/8/8/8 w - - 0 1",
+          "line": ["Qg6"],
+          "wrong": [0],
+          "words": [
+            "You are a whole queen ahead, and their king is in the corner. The queen would like to come closer.",
+            "This is the mistake: it is stalemate, and the game is a draw. Their king is not in check, and it has no legal move."
+          ],
+          "assert": [{ "is": "stalemate" }]
+        },
+        {
+          "kind": "worked_example",
+          "fen": "7k/8/5K2/6Q1/8/8/8/8 w - - 0 1",
+          "line": ["Qg7#"],
+          "words": [
+            "The same position. Ask before every queen move: am I giving check? If not, does their king still have a square?",
+            "{m:Qg7#} is checkmate. The queen moves one square further than before, and this time it is check."
+          ],
+          "assert": [{ "is": "checkmate" }]
+        },
+        {
+          "kind": "matching_problem",
+          "problems": [
+            {
+              "fen": "k7/8/1K6/8/8/8/8/2Q5 w - - 0 1",
+              "solution": ["Qc8#"],
+              "ask": "Not every queen move wins here. Find the one that is checkmate.",
+              "explanation": "{m:Qc8#} is checkmate along the last rank."
+            }
+          ]
+        },
+        { "kind": "endgame", "topic": "queen-mate", "solve": 3 }
+      ]
+    },
+    {
+      "id": "rook-mate",
+      "band": "400–700",
+      "title": "Mate with the rook",
+      "about": "King and rook against a lone king: the kings face each other, then the rook checks.",
+      "needs": ["queen-mate"],
+      "steps": [
+        {
+          "kind": "worked_example",
+          "fen": "6k1/R7/4K3/8/8/8/8/8 w - - 0 1",
+          "line": ["Kf6", "Kh8", "Kg6", "Kg8", "Ra8#"],
+          "words": [
+            "Your rook on {sq:a7} is a fence: their king cannot leave the last rank. Now your king walks up beside theirs.",
+            "The king comes closer. The rook stays where it is.",
+            "Their king runs to the corner.",
+            "Your king follows. Their king has only one square left, and it is the one opposite yours.",
+            "Now the kings face each other with one square between. That is the moment.",
+            "{m:Ra8#} is checkmate: the rook checks from the side, and your king guards every square in front."
+          ],
+          "assert": [{ "is": "checkmate" }]
+        },
+        {
+          "kind": "matching_problem",
+          "problems": [
+            {
+              "fen": "8/8/8/8/8/5k2/r7/5K2 b - - 0 1",
+              "solution": ["Ra1#"],
+              "ask": "The kings face each other. What is the rook waiting for?",
+              "explanation": "{m:Ra1#} is checkmate: the rook checks from the side."
+            }
+          ]
+        },
+        { "kind": "endgame", "topic": "rook-mate", "solve": 2 }
+      ]
+    },
+    {
+      "id": "opening-principles",
+      "band": "400–700",
+      "title": "The first ten moves",
+      "about": "Three jobs in every opening: the centre, the pieces, the king.",
+      "steps": [
+        {
+          "kind": "worked_example",
+          "fen": "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+          "line": ["e4", "e5", "Nf3", "Nc6", "Bc4", "Bc5", "O-O"],
+          "words": [
+            "The opening has three jobs. Put a pawn in the centre, bring the knights and bishops out, and get the king safe.",
+            "Job one: a pawn in the centre. It also opens the way for your bishop.",
+            "They do the same.",
+            "Job two: a knight comes out, and it attacks their pawn on {sq:e5}. A new piece with a threat is the best kind.",
+            "They bring out a knight and protect the pawn.",
+            "The bishop comes out. A new piece each move, and none of them twice.",
+            "They follow.",
+            "Job three: you castle, and the king is safe. Four moves, and all three jobs are under way."
+          ],
+          "assert": [{ "is": "sound" }]
+        },
+        {
+          "kind": "matching_problem",
+          "problems": [
+            {
+              "fen": "r1bqkbnr/pppp1ppp/2n5/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R w KQkq - 2 3",
+              "solution": ["Bc4"],
+              "accepted": ["Bb5", "Nc3", "d4", "d3"],
+              "free": true,
+              "ask": "Which job comes next? Play a move that helps your pieces come out.",
+              "explanation": "{m:Bc4} brings a new piece out."
+            }
+          ]
+        },
+        {
+          "kind": "theme_set",
+          "problems": [
+            {
+              "fen": "r1bqkb1r/pppp1ppp/2n2n2/4p3/2B1P3/3P1N2/PPP2PPP/RNBQK2R b KQkq - 0 4",
+              "solution": ["Bc5"],
+              "accepted": ["Be7", "d5", "h6"],
+              "free": true,
+              "ask": "Black to move. One of your bishops is still at home, and it stands in the way of castling. What helps?",
+              "explanation": "{m:Bc5} brings the bishop out, and then you can castle."
+            },
+            {
+              "fen": "r1bqk2r/pppp1ppp/2n2n2/2b1p3/2B1P3/2NP1N2/PPP2PPP/R1BQK2R b KQkq - 0 5",
+              "solution": ["O-O"],
+              "accepted": ["d6", "h6", "a6"],
+              "free": true,
+              "ask": "Your knights and a bishop are out. Which job is left?",
+              "explanation": "{m:O-O} gets the king safe."
+            },
+            {
+              "fen": "rnbqkb1r/ppp1pppp/5n2/3p4/3P4/5N2/PPP1PPPP/RNBQKB1R w KQkq - 2 3",
+              "solution": ["Bf4"],
+              "accepted": ["e3", "c4", "Bg5", "g3", "Nc3", "c3", "Nbd2"],
+              "free": true,
+              "ask": "Your pawn is in the centre and one knight is out. Help another piece into the game.",
+              "explanation": "{m:Bf4} brings a new piece out."
+            }
+          ]
+        },
+        {
+          "kind": "mixed_set",
+          "problems": [
+            {
+              "fen": "r1bqk1nr/pppp1ppp/2n5/2b1p3/2B1P3/5N2/PPPP1PPP/RNBQK2R w KQkq - 4 4",
+              "solution": ["O-O"],
+              "accepted": ["c3", "d3", "Nc3", "b4"],
+              "free": true,
+              "ask": "White to move. Is anything of yours attacked? If not, which job is left?",
+              "explanation": "{m:O-O} gets the king safe."
+            },
+            {
+              "fen": "rnb1kbnr/ppp1pppp/8/3q4/8/8/PPPP1PPP/RNBQKBNR w KQkq - 0 3",
+              "solution": ["Nc3"],
+              "free": true,
+              "ask": "Their queen came out early. Bring a piece out, and make her move again.",
+              "explanation": "{m:Nc3} brings a new piece out and attacks the queen."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "scholars-mate",
+      "band": "400–700",
+      "title": "Stop the four-move mate",
+      "about": "The queen and the bishop on f7: see it coming, and answer calmly.",
+      "habit": "missed_threat",
+      "motif": "attackingF2F7",
+      "needs": ["thinking-routine"],
+      "steps": [
+        {
+          "kind": "worked_example",
+          "fen": "r1bqkbnr/pppp1ppp/2n5/4p2Q/2B1P3/8/PPPP1PPP/RNB1K1NR b KQkq - 3 3",
+          "line": ["Nf6", "Qxf7#"],
+          "wrong": [0],
+          "words": [
+            "Their queen has come out early. What does she want? She and the bishop on {sq:c4} both attack your pawn on {sq:f7}.",
+            "This is the mistake: it attacks the queen, but it does not stop the threat.",
+            "{m:Qxf7#} is checkmate. The bishop protects the queen, so your king cannot take her."
+          ],
+          "assert": [{ "is": "checkmate" }]
+        },
+        {
+          "kind": "worked_example",
+          "fen": "r1bqkbnr/pppp1ppp/2n5/4p2Q/2B1P3/8/PPPP1PPP/RNB1K1NR b KQkq - 3 3",
+          "line": ["g6", "Qf3", "Nf6"],
+          "words": [
+            "The same position. First the threat, then your own ideas.",
+            "{m:g6} gets in the way of the queen and attacks her.",
+            "She goes to {sq:f3} and looks at {sq:f7} again. Ask the same question again.",
+            "{m:Nf6} blocks the queen and brings a new piece out. She has moved twice for nothing, and you are ahead in the race to bring pieces out."
+          ],
+          "assert": [{ "is": "sound" }]
+        },
+        {
+          "kind": "matching_problem",
+          "problems": [
+            {
+              "fen": "rnbqk1nr/pppp1ppp/8/2b1p3/2B1P3/5Q2/PPPP1PPP/RNB1K1NR b KQkq - 3 3",
+              "solution": ["Nf6"],
+              "accepted": ["Qf6", "Qe7"],
+              "free": true,
+              "ask": "Their queen has just come to {sq:f3}. What is she looking at? Stop it.",
+              "explanation": "{m:Nf6} stands in the way of the queen."
+            }
+          ]
+        },
+        { "kind": "theme_set", "from": { "themes": ["attackingF2F7"], "rating": [450, 800], "count": 4 } },
+        { "kind": "mixed_set", "from": { "themes": ["attackingF2F7", "hangingPiece", "fork"], "rating": [450, 850], "count": 4 } }
+      ]
+    },
+    {
+      "id": "pin",
+      "band": "700–1000",
+      "title": "The pin",
+      "about": "A piece that cannot move, because of what stands behind it.",
+      "motif": "pin",
+      "needs": ["fork"],
+      "steps": [
+        {
+          "kind": "worked_example",
+          "fen": "4r2k/pppRP3/6pp/2b5/2B1p3/6P1/PPP4P/2K5 w - - 1 25",
+          "line": ["Rd8", "Kg7", "Rxe8"],
+          "words": [
+            "Their rook on {sq:e8} is all that stops your pawn. Behind it, on the same rank, stands their king.",
+            "{m:Rd8} is a pin: the rook on {sq:e8} cannot leave the rank, because their king is behind it.",
+            "They step off the rank, but it is too late.",
+            "You win a rook. Look along every line: a piece, and something worth more behind it."
+          ],
+          "assert": [{ "is": "wins", "piece": "rook" }, { "is": "only_move" }]
+        },
+        { "kind": "matching_problem", "from": { "ids": ["6caM3"] } },
+        { "kind": "theme_set", "from": { "themes": ["pin"], "rating": [750, 1050], "count": 5 } },
+        { "kind": "mixed_set", "from": { "themes": ["pin", "fork", "hangingPiece", "backRankMate"], "rating": [700, 1000], "count": 4 } }
+      ]
+    },
+    {
+      "id": "skewer",
+      "band": "700–1000",
+      "title": "The skewer",
+      "about": "The pin turned round: the big piece is in front, and it has to move.",
+      "motif": "skewer",
+      "needs": ["pin"],
+      "steps": [
+        {
+          "kind": "worked_example",
+          "fen": "6k1/1R3p1p/4pbp1/8/P6P/1K6/5r2/7R b - - 1 31",
+          "line": ["Rb2+", "Kc4", "Rxb7"],
+          "words": [
+            "Their king on {sq:b3} and their rook on {sq:b7} stand on the same file. What could give check along it?",
+            "{m:Rb2+} is a skewer: the king is in front, and it has to move out of check.",
+            "The king moves, and the rook behind it is left alone.",
+            "You win a rook. The big piece stood in front and had to move, and the one behind it was yours."
+          ],
+          "assert": [{ "is": "wins", "piece": "rook" }, { "is": "only_move" }]
+        },
+        { "kind": "matching_problem", "from": { "ids": ["GYoXF"] } },
+        { "kind": "theme_set", "from": { "themes": ["skewer"], "rating": [700, 1000], "count": 5 } },
+        { "kind": "mixed_set", "from": { "themes": ["skewer", "pin", "fork", "hangingPiece"], "rating": [700, 1000], "count": 4 } }
+      ]
+    },
+    {
+      "id": "discovered-attack",
+      "band": "700–1000",
+      "title": "The discovered attack",
+      "about": "One piece steps aside, and the one behind it attacks.",
+      "motif": "discoveredAttack",
+      "needs": ["pin"],
+      "steps": [
+        {
+          "kind": "worked_example",
+          "fen": "r2r2k1/1p1n1ppp/3q1n2/p7/2P2p1N/P2B2P1/5PKP/R2Q1R2 w - - 0 20",
+          "line": ["Bxh7+", "Nxh7", "Qxd6"],
+          "words": [
+            "Your queen on {sq:d1} and their queen on {sq:d6} face each other. Only your own bishop on {sq:d3} stands between them.",
+            "{m:Bxh7+} moves the bishop away with check, and behind it your queen attacks theirs.",
+            "They took the bishop, because it was check.",
+            "You win a queen. When one of your pieces hides another, ask what happens if it moves away with check."
+          ],
+          "assert": [{ "is": "wins", "piece": "queen" }, { "is": "only_move" }]
+        },
+        { "kind": "matching_problem", "from": { "ids": ["5EZl1"] } },
+        { "kind": "theme_set", "from": { "themes": ["discoveredAttack"], "rating": [700, 1050], "count": 5 } },
+        { "kind": "mixed_set", "from": { "themes": ["discoveredAttack", "pin", "fork", "skewer"], "rating": [700, 1000], "count": 4 } }
+      ]
+    },
+    {
+      "id": "double-check",
+      "band": "700–1000",
+      "title": "The double check",
+      "about": "Two pieces give check at once: the king must move.",
+      "motif": "doubleCheck",
+      "needs": ["discovered-attack", "escaping-check"],
+      "steps": [
+        {
+          "kind": "worked_example",
+          "fen": "r5rk/pp1n1pbp/3pp3/5p2/3P1B2/2P4P/PP5P/R3QNK1 b - - 0 20",
+          "line": ["Bxd4+", "Kh1", "Rg1#"],
+          "words": [
+            "Your rook on {sq:g8} and their king on {sq:g1} are on the same file. Only your own bishop on {sq:g7} is in the way.",
+            "{m:Bxd4+} is a double check: the bishop gives check, and so does the rook behind it. They cannot take both, and they cannot block both. The king has to move.",
+            "The king goes to the corner.",
+            "{m:Rg1#} is checkmate: the bishop on {sq:d4} protects the rook."
+          ],
+          "assert": [{ "is": "checkmate" }, { "is": "only_move" }]
+        },
+        { "kind": "matching_problem", "from": { "ids": ["aTB4f"] } },
+        { "kind": "theme_set", "from": { "themes": ["doubleCheck"], "rating": [750, 1100], "count": 4 } },
+        { "kind": "mixed_set", "from": { "themes": ["doubleCheck", "discoveredAttack", "fork", "mateIn2"], "rating": [700, 1050], "count": 4 } }
+      ]
+    },
+    {
+      "id": "removing-the-defender",
+      "band": "700–1000",
+      "title": "Take the protector first",
+      "about": "What protects it? Take that, and the piece is free.",
+      "motif": "capturingDefender",
+      "habit": "missed_tactic",
+      "needs": ["counting"],
+      "steps": [
+        {
+          "kind": "worked_example",
+          "fen": "r1b1k2r/pp3ppp/2pn1q2/8/4p3/2Q5/PP2NPPP/3RKB1R w Kkq - 2 15",
+          "line": ["Qxf6", "gxf6", "Rxd6"],
+          "words": [
+            "Your rook looks at their knight on {sq:d6}. One piece protects it: their queen on {sq:f6}.",
+            "{m:Qxf6} takes the protector. It is a trade of queens, and more.",
+            "They took back, and now nothing protects the knight.",
+            "You win a knight. When a piece is protected once, look at what protects it."
+          ],
+          "assert": [{ "is": "wins", "piece": "knight" }, { "is": "only_move" }]
+        },
+        { "kind": "matching_problem", "from": { "ids": ["wE1IF"] } },
+        { "kind": "theme_set", "from": { "themes": ["capturingDefender"], "rating": [800, 1100], "count": 4 } },
+        { "kind": "mixed_set", "from": { "themes": ["capturingDefender", "hangingPiece", "fork", "pin"], "rating": [700, 1050], "count": 4 } }
+      ]
+    },
+    {
+      "id": "mate-in-two",
+      "band": "700–1000",
+      "title": "Checkmate in two",
+      "about": "A forcing move first, then the mate: see their only reply.",
+      "motif": "mateIn2",
+      "needs": ["mate-in-one"],
+      "steps": [
+        {
+          "kind": "worked_example",
+          "fen": "rn1q1rk1/4bpp1/b1p1p2p/p7/1p1PN3/2PQ4/PPB1NPPP/R4RK1 w - - 2 16",
+          "line": ["Nf6+", "Bxf6", "Qh7#"],
+          "words": [
+            "Your queen and your bishop on {sq:c2} point at {sq:h7}, but your own knight is in the way. Which check moves it?",
+            "{m:Nf6+} gives check, so they have to answer it. The way to {sq:h7} is open now.",
+            "They took the knight.",
+            "{m:Qh7#} is checkmate: the bishop protects the queen. Two moves, and their reply in between was forced."
+          ],
+          "assert": [{ "is": "checkmate" }]
+        },
+        { "kind": "matching_problem", "from": { "ids": ["KmdM5"] } },
+        { "kind": "theme_set", "from": { "themes": ["mateIn2"], "rating": [700, 1000], "count": 5 } },
+        { "kind": "mixed_set", "from": { "themes": ["mateIn2", "fork", "pin", "backRankMate"], "rating": [700, 1000], "count": 4 } }
+      ]
+    },
+    {
+      "id": "two-rook-ladder",
+      "band": "700–1000",
+      "title": "The two-rook ladder",
+      "about": "Two rooks take turns, and their king is walked to the edge.",
+      "needs": ["rook-mate"],
+      "steps": [
+        {
+          "kind": "worked_example",
+          "fen": "8/8/3k4/7R/8/8/8/R5K1 w - - 0 1",
+          "line": ["Ra6+", "Kd7", "Rh7+", "Kd8", "Ra8#"],
+          "words": [
+            "Your rook on {sq:h5} is a fence: their king cannot step down past it. The other rook gives the checks.",
+            "{m:Ra6+} pushes the king back one rank.",
+            "It steps back.",
+            "Now the rooks change jobs. The one that was the fence checks, and the other one holds the rank it left.",
+            "One rank left.",
+            "{m:Ra8#} is checkmate. Your king never had to move."
+          ],
+          "assert": [{ "is": "checkmate" }]
+        },
+        {
+          "kind": "matching_problem",
+          "problems": [
+            {
+              "fen": "8/3k4/7R/R7/8/8/8/6K1 w - - 0 1",
+              "solution": ["Ra7+", "Kd8", "Rh8#"],
+              "ask": "One rook is the fence, the other gives check. Which is which?",
+              "explanation": "{m:Ra7+} gives check, and your other rook holds the rank below."
+            }
+          ]
+        },
+        { "kind": "endgame", "topic": "two-rooks", "solve": 2 }
+      ]
+    },
+    {
+      "id": "square-of-the-pawn",
+      "band": "700–1000",
+      "title": "Can the king catch the pawn?",
+      "about": "Draw a square in your head, and you know without counting moves.",
+      "steps": [
+        {
+          "kind": "worked_example",
+          "fen": "8/8/8/P3k3/8/8/8/6K1 w - - 0 1",
+          "line": ["a6", "Kd6", "a7", "Kc7", "a8=Q"],
+          "words": [
+            "Your pawn wants to run. Draw a square: from the pawn to the last row, and just as far across the board. Their king is outside it, and it is your move.",
+            "So the pawn goes at once. The square gets smaller with every step.",
+            "Their king runs after it.",
+            "One more step.",
+            "It is one move too late.",
+            "A new queen. The king was outside the square when the pawn started, and that settled it."
+          ],
+          "assert": [{ "is": "winning" }, { "is": "only_move" }]
+        },
+        {
+          "kind": "worked_example",
+          "fen": "8/8/8/P3k3/8/8/8/6K1 b - - 0 1",
+          "line": ["Kd6", "a6", "Kc6", "a7", "Kb7"],
+          "words": [
+            "The same position, but now you are the one who has to catch the pawn, and it is your move. Can you step into the square?",
+            "{m:Kd6} is inside the square.",
+            "The pawn runs, and the square gets smaller.",
+            "Your king stays inside it.",
+            "One more step.",
+            "You are in time, and the pawn is lost."
+          ],
+          "assert": [{ "is": "draw" }]
+        },
+        {
+          "kind": "matching_problem",
+          "problems": [
+            {
+              "fen": "8/8/8/1P3k2/8/8/8/6K1 w - - 0 1",
+              "solution": ["b6"],
+              "ask": "Is their king inside the pawn's square? Then decide: run, or bring the king?",
+              "explanation": "{m:b6} runs at once, and their king is one step too late."
+            }
+          ]
+        },
+        { "kind": "endgame", "topic": "square", "solve": 2 }
+      ]
+    },
+    {
+      "id": "opposition",
+      "band": "700–1000",
+      "title": "King and pawn: the opposition",
+      "about": "Two kings face each other, and the one that has to move gives way.",
+      "needs": ["square-of-the-pawn"],
+      "steps": [
+        {
+          "kind": "worked_example",
+          "fen": "8/8/4k3/8/3K4/4P3/8/8 w - - 0 1",
+          "line": ["Ke4", "Kd6", "Kf5"],
+          "words": [
+            "When two kings face each other with one square between, the one that has to move gives way. So which square does your king want?",
+            "{m:Ke4} takes that place. The kings face each other, and now it is their king that has to move.",
+            "It steps aside.",
+            "Your king goes forward on the other side, ahead of its pawn. That is how the pawn gets through."
+          ],
+          "assert": [{ "is": "winning" }, { "is": "only_move" }]
+        },
+        {
+          "kind": "matching_problem",
+          "problems": [
+            {
+              "fen": "8/2k5/8/8/1K2P3/8/8/8 w - - 0 1",
+              "solution": ["Kc5"],
+              "ask": "Where does your king have to stand, so that theirs must give way?",
+              "explanation": "{m:Kc5} faces their king with one square between: now theirs has to give way."
+            }
+          ]
+        },
+        { "kind": "endgame", "topic": "opposition", "solve": 2 }
+      ]
+    },
+    {
+      "id": "trade-when-ahead",
+      "band": "700–1000",
+      "title": "Ahead? Trade pieces",
+      "about": "Every trade makes your extra piece count for more.",
+      "needs": ["counting"],
+      "steps": [
+        {
+          "kind": "worked_example",
+          "fen": "6k1/2p2ppp/3q4/8/3Q4/2N5/2P2PPP/6K1 w - - 0 1",
+          "line": ["Qxd6", "cxd6", "Nd5"],
+          "words": [
+            "You have a knight more. The queens face each other, and you may trade them or keep them on.",
+            "{m:Qxd6} offers the trade. Their queen was the only piece that could make trouble.",
+            "They took back, and the queens are gone.",
+            "Now it is a knight against nothing. With fewer pieces on the board, the extra one decides."
+          ],
+          "assert": [{ "is": "sound" }, { "is": "winning" }]
+        },
+        {
+          "kind": "matching_problem",
+          "problems": [
+            {
+              "fen": "3r2k1/pp3ppp/2n5/8/8/2P5/PP3PPP/3R2K1 b - - 0 1",
+              "solution": ["Rxd1#"],
+              "ask": "You are a knight ahead. Which trade is on offer? Look at it twice.",
+              "explanation": "{m:Rxd1#} is even better than a trade: it is checkmate."
+            }
+          ]
+        },
+        {
+          "kind": "theme_set",
+          "problems": [
+            {
+              "fen": "4r1k1/ppp2ppp/8/8/8/2N5/PPP2PPP/4R1K1 w - - 0 1",
+              "solution": ["Rxe8#"],
+              "ask": "A knight ahead again, and the rooks face each other. What do you do?",
+              "explanation": "{m:Rxe8#} is checkmate."
+            },
+            {
+              "fen": "6k1/pp3ppp/2q5/8/8/2Q1B3/PP3PPP/6K1 w - - 0 1",
+              "solution": ["Qxc6"],
+              "free": true,
+              "ask": "You have a bishop more, and the queens face each other. Make the game simple.",
+              "explanation": "{m:Qxc6} trades the queens, and your extra bishop is left."
+            }
+          ]
+        },
+        { "kind": "mixed_set", "from": { "themes": ["fork", "pin", "skewer", "capturingDefender"], "rating": [700, 1050], "count": 4 } }
+      ]
+    }
+  ]
+}

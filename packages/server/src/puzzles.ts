@@ -102,6 +102,8 @@ export type PuzzleOptions = {
 };
 
 type Stored = ContentItem<Puzzle> & { id: number };
+/** What the player plays: a lesson's own problems too, but only when the lesson puts them up (`playIn`). */
+const PLAYABLE: ReadonlySet<string> = new Set(['puzzle_game', 'puzzle_db', 'lesson_problem']);
 
 /** Something that happened in the puzzle player that the drill coach may speak to (WP 6.11). */
 export type DrillEvent =
@@ -359,6 +361,7 @@ export class PuzzleController {
     this.view = {
       status: run.status,
       id: item.id,
+      since: this.startedAt,
       kind,
       // a new position for one of the owner's own puzzles says so: grounded in the Lichess database, the idea theirs
       from: this.standIn ? `The same idea (${themeName(this.standIn.theme).toLowerCase()}) as your puzzle ${this.where(this.standIn.original).replace(/^From /, 'from ')}, in a new position: ${this.where(item).replace(/^From /, 'from ')}` : this.where(item),
@@ -402,7 +405,7 @@ export class PuzzleController {
     // the next live puzzle whose position is not off limits (fair play) and that can be played
     for (let tries = 0; tries < 50 && !run; tries++) {
       const candidate = id !== undefined && tries === 0 ? this.o.db.getContent(id) : this.o.db.nextPuzzle([...skipped, ...(this.item && !again && id === undefined ? [this.item.id] : [])]);
-      if (!candidate || candidate.status !== 'live' || (candidate.type !== 'puzzle_game' && candidate.type !== 'puzzle_db')) {
+      if (!candidate || candidate.status !== 'live' || !PLAYABLE.has(candidate.type)) {
         if (id !== undefined && tries === 0) return { ok: false, reason: 'That puzzle is not available.' };
         break;
       }
@@ -453,6 +456,12 @@ export class PuzzleController {
       });
     }
     return { ok: true };
+  }
+
+  /** One puzzle, played as part of a set someone else keeps (a lesson's, WP 9.1): `set` decides how much of its idea is named. */
+  playIn(set: PracticeSet, id: number): { ok: true } | { ok: false; reason: string } {
+    this.set = set;
+    return this.start(id);
   }
 
   next(): Promise<{ ok: true } | { ok: false; reason: string }> {

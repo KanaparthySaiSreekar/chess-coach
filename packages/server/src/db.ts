@@ -114,6 +114,11 @@ const MIGRATIONS: string[] = [
   `
   ALTER TABLE rep_positions ADD COLUMN source TEXT;
   `,
+  // 16: a repertoire's lines practised whole (D14): how often each was played through from memory, how
+  // often without a slip, and when last (the line is its start and moves, as the drill cuts it)
+  `
+  CREATE TABLE opening_lines (repertoire INTEGER NOT NULL, line TEXT NOT NULL, runs INTEGER NOT NULL, clean INTEGER NOT NULL, last_at TEXT NOT NULL, PRIMARY KEY (repertoire, line));
+  `,
 ];
 
 type GameRow = {
@@ -122,6 +127,9 @@ type GameRow = {
   time_control: string; rated: number; played_at: string; eco: string | null; opening: string | null; plies: number; reviewed?: number | null;
 };
 const SUMMARY_COLUMNS = 'id, site, site_id, url, white, black, white_rating, black_rating, white_diff, black_diff, you, result, outcome, ending, time_class, time_control, rated, played_at, eco, opening, plies';
+/** the version of the database this code knows: a backup with a higher one comes from a newer app */
+export const SCHEMA = MIGRATIONS.length;
+
 const un = <T>(v: T | null): T | undefined => v ?? undefined;
 const summary = (r: GameRow): GameSummary => ({
   id: r.id, site: r.site as GameSite, siteId: r.site_id, url: un(r.url), white: r.white, black: r.black, whiteRating: un(r.white_rating), blackRating: un(r.black_rating),
@@ -160,13 +168,45 @@ export class Db {
   }
 
   /** The append-only log of everything that happens (answers, hints, setting changes, coach runs). */
+  /** told of every event as it is written (the guided session counts its step from them) */
+  onEvent?: (type: string) => void;
+
   logEvent(type: string, data: unknown) {
     this.sql.prepare('INSERT INTO events (at, type, data) VALUES (?, ?, ?)').run(new Date().toISOString(), type, JSON.stringify(data ?? {}));
+    this.onEvent?.(type);
   }
 
   /** The newest events of one type, newest first. */
   recentEvents(type: string, limit: number): { at: string; data: string }[] {
     return this.sql.prepare('SELECT at, data FROM events WHERE type = ? ORDER BY id DESC LIMIT ?').all(type, limit) as { at: string; data: string }[];
+  }
+
+  /** Every event of these types since a moment, oldest first. */
+  eventsSince(types: readonly string[], since: string): { at: string; type: string; data: string }[] {
+    return this.sql.prepare(`SELECT at, type, data FROM events WHERE type IN (${types.map(() => '?').join(', ')}) AND at >= ? ORDER BY id`).all(...types, since) as { at: string; type: string; data: string }[];
+  }
+
+  /** Every answer since a moment, with the kind of item it was about, oldest first. */
+  attemptsSince(since: string): { at: string; type: string; result: string; hints: number; misses: number; again: boolean }[] {
+    const rows = this.sql.prepare('SELECT a.at, c.type, a.result, a.hints, a.misses, a.again FROM attempts a JOIN content_items c ON c.id = a.content_id WHERE a.at >= ? ORDER BY a.id').all(since) as { at: string; type: string; result: string; hints: number; misses: number; again: number }[];
+    return rows.map((r) => ({ ...r, again: r.again === 1 }));
+  }
+
+  /** The takeaways written since a moment, the newest first. */
+  takeawaysSince(since: string): { step: string; text: string }[] {
+    return this.sql.prepare('SELECT step, text FROM takeaways WHERE at >= ? ORDER BY at DESC').all(since) as { step: string; text: string }[];
+  }
+
+  /** The owner's rated games of one kind on one site, oldest first, each with the rating after it. */
+  ratingHistory(site: string, timeClass: string): { at: string; rating: number }[] {
+    const rows = this.sql
+      .prepare('SELECT played_at AS at, you, white_rating, black_rating, white_diff, black_diff FROM games WHERE site = ? AND time_class = ? AND you IS NOT NULL AND rated = 1 ORDER BY played_at, id')
+      .all(site, timeClass) as { at: string; you: string; white_rating: number | null; black_rating: number | null; white_diff: number | null; black_diff: number | null }[];
+    // Lichess gives the rating before the game and the change; Chess.com gives the rating after it
+    return rows.flatMap((r) => {
+      const rating = r.you === 'white' ? r.white_rating : r.black_rating;
+      return rating === null ? [] : [{ at: r.at, rating: rating + ((r.you === 'white' ? r.white_diff : r.black_diff) ?? 0) }];
+    });
   }
 
   getSettingRaw(key: string): string | undefined {
@@ -291,6 +331,19 @@ export class Db {
       .prepare('SELECT id, type, status, source, licence, engine, level, gates, body, note FROM content_items WHERE (? IS NULL OR status = ?) AND (? IS NULL OR type = ?) ORDER BY id DESC LIMIT ?')
       .all(filter.status ?? null, filter.status ?? null, filter.type ?? null, filter.type ?? null, filter.limit ?? 500) as Parameters<Db['contentRow']>[0][];
     return rows.map((r) => this.contentRow(r));
+  }
+
+  /** The lines of a repertoire practised whole (D14), by the line: how often, how often without a slip, and when last. */
+  lineRuns(repertoire: number): Map<string, { runs: number; clean: number; last: string }> {
+    const rows = this.sql.prepare('SELECT line, runs, clean, last_at FROM opening_lines WHERE repertoire = ?').all(repertoire) as { line: string; runs: number; clean: number; last_at: string }[];
+    return new Map(rows.map((r) => [r.line, { runs: r.runs, clean: r.clean, last: r.last_at }]));
+  }
+
+  /** A line played through from memory. */
+  addLineRun(repertoire: number, line: string, clean: boolean, at: string) {
+    this.sql
+      .prepare('INSERT INTO opening_lines (repertoire, line, runs, clean, last_at) VALUES (?, ?, 1, ?, ?) ON CONFLICT(repertoire, line) DO UPDATE SET runs = runs + 1, clean = clean + excluded.clean, last_at = excluded.last_at')
+      .run(repertoire, line, clean ? 1 : 0, at);
   }
 
   /** One answer to a puzzle. `again` marks a second go at the same puzzle: kept, but not counted. */
@@ -419,6 +472,7 @@ export class Db {
     this.sql.prepare("DELETE FROM content_items WHERE type = 'opening' AND key LIKE ?").run(`opening:${id}|%`);
     this.sql.prepare('DELETE FROM rep_positions WHERE repertoire = ?').run(id);
     this.sql.prepare('DELETE FROM rep_book WHERE repertoire = ?').run(id);
+    this.sql.prepare('DELETE FROM opening_lines WHERE repertoire = ?').run(id);
     const lines = Number(this.sql.prepare("DELETE FROM content_items WHERE type = 'repertoire' AND key LIKE ?").run(`rep:${id}|%`).changes);
     const removed = Number(this.sql.prepare('DELETE FROM repertoires WHERE id = ?').run(id).changes) > 0;
     return { removed, lines, cards: cards.length };
@@ -489,6 +543,11 @@ export class Db {
   attempted(type: string): Set<number> {
     const rows = this.sql.prepare('SELECT DISTINCT a.content_id AS id FROM attempts a JOIN content_items c ON c.id = a.content_id WHERE c.type = ?').all(type) as { id: number }[];
     return new Set(rows.map((r) => r.id));
+  }
+
+  /** Live items of one type that were never answered. */
+  neverAnswered(type: string): number {
+    return (this.sql.prepare("SELECT COUNT(*) AS n FROM content_items c WHERE c.status = 'live' AND c.type = ? AND NOT EXISTS (SELECT 1 FROM attempts a WHERE a.content_id = c.id)").get(type) as { n: number }).n;
   }
 
   /** How many items of one type were answered for the first time since a moment (the new cards of a day). */
@@ -787,6 +846,21 @@ export class Db {
   messageStats(): { total: number; ok: number } {
     const r = this.sql.prepare("SELECT COUNT(*) AS total, SUM(CASE WHEN verdict = 'ok' THEN 1 ELSE 0 END) AS ok FROM coach_messages WHERE source = 'coach'").get() as { total: number; ok: number | null };
     return { total: r.total, ok: r.ok ?? 0 };
+  }
+
+  /** A clean copy of the whole database in one new file (the log included), while it is in use (WP 12.2). */
+  copyTo(file: string) {
+    this.sql.prepare('VACUUM INTO ?').run(file);
+  }
+
+  /** The games in progress as they are stored: carried over a restore, so the fair-play guard never forgets one. */
+  ongoingRows(): Record<string, string>[] {
+    return this.sql.prepare('SELECT site, site_id, data, seen_at FROM ongoing_games').all() as Record<string, string>[];
+  }
+
+  addOngoingRows(rows: Record<string, string>[]) {
+    const add = this.sql.prepare('INSERT OR REPLACE INTO ongoing_games (site, site_id, data, seen_at) VALUES (?, ?, ?, ?)');
+    for (const r of rows) add.run(r.site!, r.site_id!, r.data!, r.seen_at!);
   }
 
   close() {

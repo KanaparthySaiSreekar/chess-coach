@@ -4,7 +4,7 @@
 // the same checks as on the analysis board; while a card asks for the move, the coach does not name it.
 // It looks like the analysis board's coach pane (CoachPanel): the same head, thread and composer.
 
-import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from 'react';
 import { ArrowUp } from 'lucide-react';
 import type { CoachMessage } from '@chess-coach/core';
 import { Message } from './CoachPanel.tsx';
@@ -23,7 +23,25 @@ export function askCoach(text: string) {
   send({ type: 'ask', text });
 }
 
-export function OpeningCoach({ s, shows, thread, suggestions = [], compact = false }: { s: Store; shows: string; thread: (m: CoachMessage) => boolean; suggestions?: string[]; compact?: boolean }) {
+/** The coach's state and its switch, beside a board where it has no box to type in (puzzles, endgames, a game against a bot). */
+export function CoachSwitch({ s }: { s: Store }) {
+  const state = s.status?.state ?? 'off';
+  const on = state !== 'off' && state !== 'error';
+  return (
+    <div className="coach-switch">
+      <span className={`dot dot-${state}`} aria-hidden="true" />
+      <span className="coach-switch-text" role="status">
+        <b>Coach</b> {STATE_TEXT[state] ?? state}
+      </span>
+      <button className={on ? 'link' : 'btn small'} onClick={() => send({ type: 'coach', action: on ? 'stop' : 'start' })}>
+        {on ? 'Stop coach' : 'Start coach'}
+      </button>
+      {on && <SpeakToggle />}
+    </div>
+  );
+}
+
+export function OpeningCoach({ s, shows, thread, suggestions = [], compact = false, chips }: { s: Store; shows: string; thread: (m: CoachMessage) => boolean; suggestions?: string[]; compact?: boolean; /** quick replies above the box */ chips?: ReactNode }) {
   const [text, setText] = useState('');
   const end = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLTextAreaElement>(null);
@@ -110,6 +128,7 @@ export function OpeningCoach({ s, shows, thread, suggestions = [], compact = fal
         </div>
       )}
       <div className="composer">
+        {chips}
         <VoiceCaption id="board" />
         <form className="ask" onSubmit={submit}>
           <textarea ref={input} value={text} onChange={(e) => setText(e.target.value)} onKeyDown={onKey} rows={compact ? 1 : 2} placeholder={`Ask the coach about ${shows}…`} aria-label="Ask the coach" maxLength={1000} />

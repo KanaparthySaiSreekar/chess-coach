@@ -147,6 +147,19 @@ of the chess comes from either.
   variation names a course page shows to anyone. Never its lines or its words: they are the authors' paid
   work (the copyright rule). An opening chosen from it is built from the masters' book like the others (D10).
 
+## kamkmchess: https://github.com/Kamkmgamer/kamkmchess (added 2026-12-02)
+
+- A website for playing against AI models, the engine and other people. TypeScript and React, with a Go
+  server; chessground, chessops and Stockfish 19 in the browser. Licence GPL-3.0-or-later, which can be
+  used in this project (AGPL-3.0-or-later) when its copyright notices are kept. Read, not run.
+- What this project takes from it: playing on from any position (F11), no label when the engine is not
+  sure (B11), a picture of the board (I19), sounds at the end of a game (I20), a video of a game (I21)
+  and premoves (I22). All six are built (2026-12-03); the ideas were taken, no code was copied. Its video
+  pointed to **Mediabunny** (https://mediabunny.dev, MPL-2.0), which this project uses unmodified.
+- What it leaves: AI models that choose the moves (D33 forbids it), online play and accounts (I12), the
+  engine in the browser (the full one runs here), and its move grading, which searches less deeply first
+  (100,000 nodes a move against 400,000 here).
+
 ## What none of them does, and this project wants
 
 - **One live board** that the owner and Claude share, with **the coaching on the web page** (A0, A1).

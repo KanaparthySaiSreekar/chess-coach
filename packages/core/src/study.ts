@@ -2,7 +2,7 @@
 // game tree with comments, marks and drawings. Lichess exports a study as one PGN with a game per
 // chapter; the same shape goes out again, so a study round-trips.
 
-import type { Color } from './chess.ts';
+import { START_FEN, type Color } from './chess.ts';
 import { exportPgn, importPgn } from './tree.ts';
 
 export type StudyChapter = { name: string; orientation: Color; pgn: string };
@@ -13,11 +13,11 @@ export function lichessStudyId(text: string): string | null {
   return /lichess\.org\/study\//.test(text) && m ? m[1]! : null;
 }
 
-/** The PGN of several games split into one text each (a blank line before each [Event]). */
+/** The PGN of several games split into one text each: at the blank line before a game's headers, or between two games without any. */
 function splitGames(text: string): string[] {
   return text
     .trim()
-    .split(/\r?\n\s*\r?\n(?=\[Event\s)/)
+    .split(/\r?\n\s*\r?\n(?=\[\w+\s+")|(?<=\s(?:\*|1-0|0-1|1\/2-1\/2))[ \t]*\r?\n\s*\r?\n(?=1\.)/)
     .map((x) => x.trim())
     .filter(Boolean);
 }
@@ -41,6 +41,12 @@ export function chaptersFromPgn(text: string, fallbackName = 'Study'): { name: s
     const read = importPgn(game);
     if (!read.ok) {
       skipped.push(`${chapterName}: ${read.reason}`);
+      continue;
+    }
+    // words that hold no chess at all are not a chapter
+    const root = read.tree.nodes[read.tree.root]!;
+    if (!root.children.length && !root.comment && !root.drawings?.length && read.tree.rootFen === START_FEN && !/^\s*\[\w+\s+"/m.test(game)) {
+      skipped.push('No chess moves were found in that text.');
       continue;
     }
     const orientation = (header(game, 'Orientation') ?? '').toLowerCase() === 'black' ? 'black' : 'white';

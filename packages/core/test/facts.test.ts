@@ -134,6 +134,22 @@ describe('what a move does: reasons worked out from the board', () => {
     expect(texts).toContain('it deals with their threat');
   });
 
+  it('a check does not protect what can be taken once it is answered', () => {
+    // 5.Bxf7+ Kxf7: their pawn still takes on g2
+    const hung = after('e4 d5 Nf3 dxe4 Bc4 exf3');
+    expect(moveReasons(hung, 'Bxf7+', 'white', 'fxg2').filter((r) => r.text).map((r) => r.tag)).toEqual(['check', 'captures']);
+    expect(tags(hung, 'Qxf3', 'fxg2')).toEqual(expect.arrayContaining(['defends', 'stops_threat']));
+    // 12...Qxd2+ 13.Kxd2 (or Bxd2): the knight on d5 still takes on e7
+    const trade = 'r4rk1/pp2ppbp/3pbnp1/q2N4/2P1P3/4BP2/PP1QB1PP/R3K2R b KQ - 2 12';
+    expect(moveReasons(trade, 'Qxd2+', 'black', 'Nxe7+').filter((r) => r.text).map((r) => r.tag)).toEqual(['check', 'captures']);
+    // a check that takes the piece that made the threat, or takes the piece it was aimed at away, does deal with it
+    const knight = 'r1bqk2r/pp1nppbp/2p2np1/8/2BPN3/5N1P/PPP2PP1/R1BQK2R w KQkq - 3 8';
+    expect(tags(knight, 'Nxf6+', 'Nxe4')).toContain('stops_threat');
+    // the check is set aside for the recaptures too: once 4...Bb4+ is answered, cxd5 Qxd5 Qxd5 wins a queen for two pawns, so d5 is not protected
+    const bb4 = 'r1bqkbnr/ppp2ppp/2n5/3pP3/2P5/5N2/PP2PPPP/RNBQKB1R b KQkq - 0 4';
+    expect(moveReasons(bb4, 'Bb4+', 'white').filter((r) => r.text).map((r) => r.tag)).toEqual(['check', 'develops']);
+  });
+
   it('names the square of the pawn an en passant capture takes, not the empty square it lands on', () => {
     // the Réti's 1...d6 2.d4 f5 line: 8.d5 e5 9.dxe6, the pawn taken stood on e5
     const ep = after('Nf3 d6 d4 f5 g3 Nf6 Bg2 g6 O-O Bg7 c4 O-O Nc3 c6 d5 e5');

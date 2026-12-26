@@ -10,6 +10,7 @@ import {
   exportPgn,
   gameStatus,
   importPgn,
+  isAnalysis,
   mainlineEnd,
   mustPosition,
   newTree,
@@ -130,7 +131,8 @@ export class BoardSession {
   move(from: string, to: string, promotion?: string): { ok: true; info: MoveInfo } | { ok: false; reason: string } {
     if (this.state.layer === 'demo') return { ok: false, reason: 'The coach is showing a position. Go back to your board to move.' };
     const r = addMove(this.state.tree, this.state.focus, `${from}${to}${promotion ? promotion[0] === 'k' ? 'n' : promotion[0] : ''}`);
-    if (!r.ok) return r;
+    // two windows on one board, or a move made just as the board changed
+    if (!r.ok) return { ok: false, reason: 'That move is not possible in the position on the board.' };
     this.state.focus = r.id;
     this.state.shapes = { owner: this.savedShapes(), coach: [] };
     this.db.logEvent('move', { san: r.info.san, fen: r.info.fenAfter });
@@ -163,10 +165,10 @@ export class BoardSession {
   }
 
   /** Put a PGN (or a bare FEN) on the board. `as` is set for a game from the owner's library: their side faces them, and the board says which game it is. */
-  load(text: string, as?: { orientation: Color; game: NonNullable<SessionState['game']> }): { ok: true } | { ok: false; reason: string } {
+  load(text: string, as?: { orientation: Color; game: NonNullable<SessionState['game']> }): { ok: true; note?: string } | { ok: false; reason: string } {
     const r = importPgn(text);
     if (!r.ok) return r;
-    if (r.result === '*' && r.games > 0 && Object.keys(r.tree.nodes).length > 1 && /\[\s*Result\s+"\*"\s*\]/.test(text)) {
+    if (r.result === '*' && r.games > 0 && Object.keys(r.tree.nodes).length > 1 && /\[\s*Result\s+"\*"\s*\]/.test(text) && !isAnalysis(r.tree.headers, text)) {
       // a PGN that says the game is unfinished is refused (fair play, a hard rule)
       return { ok: false, reason: 'This PGN says the game is still in progress (Result "*"). Only finished games can be loaded.' };
     }
@@ -174,7 +176,7 @@ export class BoardSession {
     this.state.shapes.owner = this.savedShapes();
     this.db.logEvent('load', { nodes: Object.keys(r.tree.nodes).length, game: as?.game.id });
     this.changed(true);
-    return { ok: true };
+    return { ok: true, ...(r.illegal ? { note: r.cut ? `${r.illegal} is not a legal move there, so the game stops before it.` : `A side line was cut short: ${r.illegal} is not a legal move there.` } : {}) };
   }
 
   /** A position set up by hand in the board editor (feature I2). Refused, with the reason, when chess does not allow it. */
@@ -206,8 +208,17 @@ export class BoardSession {
 
   /** Drop every move label (the grading thresholds changed, so they must be worked out again). */
   clearJudgements() {
-    for (const node of Object.values(this.state.tree.nodes)) delete node.judged;
+    for (const node of Object.values(this.state.tree.nodes)) {
+      delete node.judged;
+      delete node.unsure;
+    }
     for (const line of this.state.demo?.lines ?? []) for (const m of line.moves) delete m.judged;
+    this.changed(false);
+  }
+
+  /** Let the moves a review was not sure about be labelled like any other (its setting was switched off, B11). */
+  clearUnsure() {
+    for (const node of Object.values(this.state.tree.nodes)) delete node.unsure;
     this.changed(false);
   }
 

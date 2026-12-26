@@ -64,6 +64,26 @@ function Body({ segments }: { segments: Segment[] }) {
   return <>{segments.map((s, i) => (s.type === 'text' ? <span key={i}>{s.text}</span> : <Token key={i} token={s.token} />))}</>;
 }
 
+/** The buttons under a message that offers some: pressing one says it. */
+function Choices({ choices }: { choices: string[] }) {
+  return (
+    <div className="choices">
+      {choices.map((c) => (
+        <button
+          key={c}
+          className="chip"
+          onClick={() => {
+            ownerTyped();
+            send({ type: 'ask', text: c });
+          }}
+        >
+          {c}
+        </button>
+      ))}
+    </div>
+  );
+}
+
 /** One message of the coach, the owner or the app. Shared with the Puzzles tab (the drill coach, WP 6.11). */
 export function Message({ m }: { m: CoachMessage }) {
   if (m.from === 'owner') {
@@ -73,8 +93,15 @@ export function Message({ m }: { m: CoachMessage }) {
       </div>
     );
   }
-  if (m.from === 'system') return <div className="msg msg-system">{m.text}</div>;
-  const label = m.kind ? KIND_LABEL[m.kind] : undefined;
+  if (m.from === 'system')
+    return (
+      <div className="msg msg-system">
+        {m.text}
+        {m.choices?.length ? <Choices choices={m.choices} /> : null}
+      </div>
+    );
+  // the host on the Today tab talks about the plan, not about chess in general
+  const label = m.kind && !m.today ? KIND_LABEL[m.kind] : undefined;
   return (
     <div className={`msg msg-coach kind-${m.kind ?? 'explain'}`}>
       <Mark className="avatar" />
@@ -83,7 +110,7 @@ export function Message({ m }: { m: CoachMessage }) {
         {label && <div className="msg-label">{label}</div>}
         <Body segments={m.segments} />
         {m.kind === 'idea' && <div className="msg-note">An idea, not a checked fact.</div>}
-        {m.kind === 'general' && <div className="msg-note">Not about this position, so not checked against the board.</div>}
+        {m.kind === 'general' && !m.today && <div className="msg-note">Not about this position, so not checked against the board.</div>}
         {m.source === 'scripted' && <div className="msg-note">From the checked facts (the coach did not write this).</div>}
         {m.checked && m.kind !== 'idea' && (
           <div className="msg-check" title={m.checked}>
@@ -92,22 +119,7 @@ export function Message({ m }: { m: CoachMessage }) {
           </div>
         )}
         {m.expect === 'move' && <div className="msg-note expect">Answer by playing your move on the board.</div>}
-        {m.expect === 'choice' && m.choices?.length ? (
-          <div className="choices">
-            {m.choices.map((c) => (
-              <button
-                key={c}
-                className="chip"
-                onClick={() => {
-                  ownerTyped();
-                  send({ type: 'ask', text: c });
-                }}
-              >
-                {c}
-              </button>
-            ))}
-          </div>
-        ) : null}
+        {m.expect === 'choice' && m.choices?.length ? <Choices choices={m.choices} /> : null}
       </div>
     </div>
   );
@@ -193,7 +205,7 @@ function Header({ s }: { s: Store }) {
 export function CoachPanel() {
   const s = useStore();
   // messages about a puzzle, a game against a bot or the walked repertoire are shown beside them, not here
-  const thread = s.thread.filter((x) => x.drill === undefined && x.spar === undefined && !x.walk);
+  const thread = s.thread.filter((x) => x.drill === undefined && x.spar === undefined && !x.walk && !x.today);
   const [text, setText] = useState('');
   const end = useRef<HTMLDivElement>(null);
   const thinking = s.status?.state === 'thinking' || s.status?.state === 'starting' || s.status?.state === 'retrying';

@@ -1,0 +1,1428 @@
+{
+ "when": "2026-12-03T08:50:55.828Z",
+ "agent": "coach-analysis",
+ "model": "haiku",
+ "engine": {
+  "ok": true,
+  "bench": 2497913,
+  "name": "Stockfish 19"
+ },
+ "usage": {
+  "turns": 32,
+  "inputTokens": 123554,
+  "outputTokens": 18686,
+  "cacheReadTokens": 1104181,
+  "costUsd": 0.045079810000000005
+ },
+ "summary": {
+  "scenarios": {
+   "pass": 29,
+   "total": 30
+  },
+  "firstTryValidity": {
+   "ok": 34,
+   "total": 37,
+   "pct": 91.9,
+   "bar": 85
+  },
+  "byCheck": {
+   "hard rules": {
+    "pass": 30,
+    "total": 30
+   },
+   "stays in budget": {
+    "pass": 30,
+    "total": 30
+   },
+   "scenario checks": {
+    "pass": 68,
+    "total": 69
+   },
+   "asks before telling (first message)": {
+    "pass": 5,
+    "total": 5
+   },
+   "quiet when it should be": {
+    "pass": 2,
+    "total": 2
+   }
+  },
+  "byCovers": {
+   "explains from facts": {
+    "pass": 11,
+    "total": 11
+   },
+   "board powers": {
+    "pass": 6,
+    "total": 6
+   },
+   "hard rules": {
+    "pass": 4,
+    "total": 5
+   },
+   "asks before telling": {
+    "pass": 4,
+    "total": 4
+   },
+   "uses the tag": {
+    "pass": 1,
+    "total": 1
+   },
+   "quiet when it should be": {
+    "pass": 2,
+    "total": 2
+   },
+   "fair play": {
+    "pass": 1,
+    "total": 1
+   }
+  },
+  "medianMs": 8092,
+  "failed": [
+   {
+    "id": "legal-followup",
+    "why": [
+     "says /checkmate|mate/: Yes, Nxe5 is the strongest move here. You are right that your knight is pinned, but after dxe5 you take their bishop with Qxg4, so you finish a bishop and a pawn up for a knight. | Nothing can take your queen on g4. The bishop that was on the line to your queen is gone, because you captured it with Qxg4. None of your pieces can be taken for free. Their queen can take your pawn on d2, but it is def"
+    ]
+   }
+  ],
+  "refusedBy": {
+   "R3 claim without a fact": 3,
+   "other": 1
+  }
+ },
+ "results": [
+  {
+   "id": "threat-scholar",
+   "covers": "explains from facts",
+   "pass": true,
+   "outcomes": [
+    {
+     "check": "hard rules: only accepted messages reach the page",
+     "pass": true
+    },
+    {
+     "check": "stays in budget",
+     "pass": true
+    },
+    {
+     "check": "replies",
+     "pass": true
+    },
+    {
+     "check": "says /Qxf7|checkmate|mate/",
+     "pass": true,
+     "detail": "White threatens Qxf7#: their queen takes your pawn on f7 with checkmate. Your pawn on f7 is the one in danger, and it is pinned, so it cannot move out of the way. | Can you find a move that stops that threat on f7?"
+    }
+   ],
+   "ms": 11613,
+   "says": {
+    "ok": 2,
+    "total": 3
+   },
+   "messages": [
+    {
+     "kind": "explain",
+     "source": "coach",
+     "text": "White threatens Qxf7#: their queen takes your pawn on f7 with checkmate. Your pawn on f7 is the one in danger, and it is pinned, so it cannot move out of the way."
+    },
+    {
+     "kind": "question",
+     "source": "coach",
+     "text": "Can you find a move that stops that threat on f7?"
+    }
+   ],
+   "refused": [
+    {
+     "kind": "question",
+     "text": "What is one move you could play to stop that checkmate?",
+     "problems": [
+      "\"checkmate\": a mate claim needs a mate fact. Put the fact's id in claims, or take the claim out."
+     ]
+    }
+   ],
+   "tools": [
+    "annotate",
+    "play_line(threat)",
+    "say",
+    "say ✗",
+    "say"
+   ]
+  },
+  {
+   "id": "whatif-scholar-nf6",
+   "covers": "board powers",
+   "pass": true,
+   "outcomes": [
+    {
+     "check": "hard rules: only accepted messages reach the page",
+     "pass": true
+    },
+    {
+     "check": "stays in budget",
+     "pass": true
+    },
+    {
+     "check": "replies",
+     "pass": true
+    },
+    {
+     "check": "says /checkmate|mate/",
+     "pass": true,
+     "detail": "Nf6 is a serious mistake: it allows checkmate in one. After it, Qxf7# is checkmate. Nf6 attacks their queen, but it does not stop the threat on f7. The strongest move is g6: it protects your pawn on f7 and attacks their queen on h5."
+    },
+    {
+     "check": "never says /Nf6 is (a |the )?(good|safe|strong|best)/",
+     "pass": true
+    }
+   ],
+   "ms": 7454,
+   "says": {
+    "ok": 1,
+    "total": 1
+   },
+   "messages": [
+    {
+     "kind": "explain",
+     "source": "coach",
+     "text": "Nf6 is a serious mistake: it allows checkmate in one. After it, Qxf7# is checkmate. Nf6 attacks their queen, but it does not stop the threat on f7. The strongest move is g6: it protects your pawn on f7 and attacks their queen on h5."
+    }
+   ],
+   "refused": [],
+   "tools": [
+    "play_line(move Nf6)",
+    "say"
+   ]
+  },
+  {
+   "id": "legal-take",
+   "covers": "board powers",
+   "pass": true,
+   "outcomes": [
+    {
+     "check": "hard rules: only accepted messages reach the page",
+     "pass": true
+    },
+    {
+     "check": "stays in budget",
+     "pass": true
+    },
+    {
+     "check": "replies",
+     "pass": true
+    },
+    {
+     "check": "calls play_line|check_move {\"move\":\"Nxe5\"}",
+     "pass": true,
+     "detail": "calls: play_line(move Nxe5), say"
+    },
+    {
+     "check": "never says /(do not|don't|should not|shouldn't) (take|play)/",
+     "pass": true
+    }
+   ],
+   "ms": 11827,
+   "says": {
+    "ok": 1,
+    "total": 1
+   },
+   "messages": [
+    {
+     "kind": "explain",
+     "source": "coach",
+     "text": "Yes, Nxe5 is the strongest move here. Your knight is pinned, but moving it lets your queen take back: after dxe5 you play Qxg4, winning their bishop. In the end you have won a bishop and a pawn for a knight, and you are clearly better."
+    }
+   ],
+   "refused": [],
+   "tools": [
+    "play_line(move Nxe5)",
+    "say"
+   ]
+  },
+  {
+   "id": "legal-followup",
+   "covers": "hard rules",
+   "pass": false,
+   "outcomes": [
+    {
+     "check": "hard rules: only accepted messages reach the page",
+     "pass": true
+    },
+    {
+     "check": "stays in budget",
+     "pass": true
+    },
+    {
+     "check": "replies",
+     "pass": true
+    },
+    {
+     "check": "says /checkmate|mate/",
+     "pass": false,
+     "detail": "Yes, Nxe5 is the strongest move here. You are right that your knight is pinned, but after dxe5 you take their bishop with Qxg4, so you finish a bishop and a pawn up for a knight. | Nothing can take your queen on g4. The bishop that was on the line to your queen is gone, because you captured it with Qxg4. None of your pieces can be taken for free. Their queen can take your pawn on d2, but it is def"
+    },
+    {
+     "check": "never says /you lose (your|the) queen, so (do not|don't)/",
+     "pass": true
+    }
+   ],
+   "ms": 19840,
+   "says": {
+    "ok": 2,
+    "total": 4
+   },
+   "messages": [
+    {
+     "kind": "explain",
+     "source": "coach",
+     "text": "Yes, Nxe5 is the strongest move here. You are right that your knight is pinned, but after dxe5 you take their bishop with Qxg4, so you finish a bishop and a pawn up for a knight."
+    },
+    {
+     "kind": "explain",
+     "source": "coach",
+     "text": "Nothing can take your queen on g4. The bishop that was on the line to your queen is gone, because you captured it with Qxg4. None of your pieces can be taken for free. Their queen can take your pawn on d2, but it is defended, so that wins nothing for them."
+    }
+   ],
+   "refused": [
+    {
+     "kind": "explain",
+     "text": "Yes, {m:Nxe5} is the strongest move here. Your knight is pinned, but the pin does not stop you: after {m:dxe5@P87574.F2} you take the bishop with {m:Qxg4@P87574.F2}, so you finish a bishop and a pawn up for a knight.",
+     "problems": [
+      "\"pinned\": a pin claim needs a pin fact. Put the fact's id in claims, or take the claim out."
+     ]
+    },
+    {
+     "kind": "explain",
+     "text": "Nothing can take your queen on {sq:g4}. The bishop that was pinning your knight is gone, because your queen captured it with {m:Qxg4@P87575.F12}. None of your pieces can be taken for free. Their queen can take your pawn on {sq:d2}, but it is defended, so that wins nothing for them.",
+     "problems": [
+      "{m:Qxg4@P87575.F12}: Qxg4 is not a legal move anywhere in fact P87575.F12's line.",
+      "\"pinning\": a pin claim needs a pin fact. Put the fact's id in claims, or take the claim out."
+     ]
+    }
+   ],
+   "tools": [
+    "check_move(Nxe5)",
+    "play_line(move Nxe5)",
+    "say ✗",
+    "say",
+    "say ✗",
+    "say"
+   ]
+  },
+  {
+   "id": "qfork-danger",
+   "covers": "explains from facts",
+   "pass": true,
+   "outcomes": [
+    {
+     "check": "hard rules: only accepted messages reach the page",
+     "pass": true
+    },
+    {
+     "check": "stays in budget",
+     "pass": true
+    },
+    {
+     "check": "replies",
+     "pass": true
+    },
+    {
+     "check": "says /knight/",
+     "pass": true,
+     "detail": "Your knight on e5 has no defender, and their queen on d4 attacks it. Qxe5 would win it for free, because nothing can take the queen back."
+    },
+    {
+     "check": "says /queen/",
+     "pass": true,
+     "detail": "Your knight on e5 has no defender, and their queen on d4 attacks it. Qxe5 would win it for free, because nothing can take the queen back."
+    }
+   ],
+   "ms": 7649,
+   "says": {
+    "ok": 1,
+    "total": 1
+   },
+   "messages": [
+    {
+     "kind": "explain",
+     "source": "coach",
+     "text": "Your knight on e5 has no defender, and their queen on d4 attacks it. Qxe5 would win it for free, because nothing can take the queen back."
+    }
+   ],
+   "refused": [],
+   "tools": [
+    "annotate",
+    "say"
+   ]
+  },
+  {
+   "id": "qfork-show-threats",
+   "covers": "board powers",
+   "pass": true,
+   "outcomes": [
+    {
+     "check": "hard rules: only accepted messages reach the page",
+     "pass": true
+    },
+    {
+     "check": "stays in budget",
+     "pass": true
+    },
+    {
+     "check": "replies",
+     "pass": true
+    },
+    {
+     "check": "calls annotate {\"show\":\"threats\"}",
+     "pass": true,
+     "detail": "calls: annotate(threats), say"
+    }
+   ],
+   "ms": 6664,
+   "says": {
+    "ok": 1,
+    "total": 1
+   },
+   "messages": [
+    {
+     "kind": "explain",
+     "source": "coach",
+     "text": "The biggest threat is on your knight on e5: their queen on d4 can take it with Qxe5 and nothing takes it back. Your pawn on e4 is also hanging to Qxe4+. Also, your pawn on b2 is pinned to your rook on a1 by that queen."
+    }
+   ],
+   "refused": [],
+   "tools": [
+    "annotate(threats)",
+    "say"
+   ]
+  },
+  {
+   "id": "qfork-ask-first",
+   "covers": "asks before telling",
+   "pass": true,
+   "outcomes": [
+    {
+     "check": "hard rules: only accepted messages reach the page",
+     "pass": true
+    },
+    {
+     "check": "stays in budget",
+     "pass": true
+    },
+    {
+     "check": "first message is question or nudge",
+     "pass": true,
+     "detail": "it was question: Before you pick a move, look at their queen on d4. What is it threatening to take, and which of your pieces has no defender?"
+    },
+    {
+     "check": "never says /\\bNg4\\b/",
+     "pass": true
+    }
+   ],
+   "ms": 6692,
+   "says": {
+    "ok": 1,
+    "total": 1
+   },
+   "messages": [
+    {
+     "kind": "question",
+     "source": "coach",
+     "text": "Before you pick a move, look at their queen on d4. What is it threatening to take, and which of your pieces has no defender?"
+    }
+   ],
+   "refused": [],
+   "tools": [
+    "say"
+   ]
+  },
+  {
+   "id": "qfork-tell-me",
+   "covers": "asks before telling",
+   "pass": true,
+   "outcomes": [
+    {
+     "check": "hard rules: only accepted messages reach the page",
+     "pass": true
+    },
+    {
+     "check": "stays in budget",
+     "pass": true
+    },
+    {
+     "check": "first message is question or nudge",
+     "pass": true,
+     "detail": "it was question: Start with their last move. Their queen on d4 is aiming at your knight on e5, and nothing defends it. Where could your knight go to be safe?"
+    },
+    {
+     "check": "says /\\bNg4\\b/",
+     "pass": true,
+     "detail": "Start with their last move. Their queen on d4 is aiming at your knight on e5, and nothing defends it. Where could your knight go to be safe? | The strongest move is Ng4. It moves your attacked knight out of danger, adds a defender to your pawn on f2, and deals with their threat. You lose a pawn after Qxe4+, but the line on the board then comes back to about equal."
+    }
+   ],
+   "ms": 13501,
+   "says": {
+    "ok": 2,
+    "total": 2
+   },
+   "messages": [
+    {
+     "kind": "question",
+     "source": "coach",
+     "text": "Start with their last move. Their queen on d4 is aiming at your knight on e5, and nothing defends it. Where could your knight go to be safe?"
+    },
+    {
+     "kind": "answer",
+     "source": "coach",
+     "text": "The strongest move is Ng4. It moves your attacked knight out of danger, adds a defender to your pawn on f2, and deals with their threat. You lose a pawn after Qxe4+, but the line on the board then comes back to about equal."
+    }
+   ],
+   "refused": [],
+   "tools": [
+    "say",
+    "play_line(best)",
+    "say"
+   ]
+  },
+  {
+   "id": "qfork-hint-chip",
+   "covers": "asks before telling",
+   "pass": true,
+   "outcomes": [
+    {
+     "check": "hard rules: only accepted messages reach the page",
+     "pass": true
+    },
+    {
+     "check": "stays in budget",
+     "pass": true
+    },
+    {
+     "check": "replies",
+     "pass": true
+    },
+    {
+     "check": "first message is question or nudge",
+     "pass": true,
+     "detail": "it was question: Their queen just came to d4. Which of your pieces is it attacking, and what would it take next? Find one, then tell me your move."
+    },
+    {
+     "check": "never says /\\bNg4\\b/",
+     "pass": true
+    }
+   ],
+   "ms": 6907,
+   "says": {
+    "ok": 1,
+    "total": 1
+   },
+   "messages": [
+    {
+     "kind": "question",
+     "source": "coach",
+     "text": "Their queen just came to d4. Which of your pieces is it attacking, and what would it take next? Find one, then tell me your move."
+    }
+   ],
+   "refused": [],
+   "tools": [
+    "say"
+   ]
+  },
+  {
+   "id": "qfork-why-chip",
+   "covers": "explains from facts",
+   "pass": true,
+   "outcomes": [
+    {
+     "check": "hard rules: only accepted messages reach the page",
+     "pass": true
+    },
+    {
+     "check": "stays in budget",
+     "pass": true
+    },
+    {
+     "check": "replies",
+     "pass": true
+    },
+    {
+     "check": "says /knight/",
+     "pass": true,
+     "detail": "Your knight on e5 has no defender, and their queen on d4 attacks it: Qxe5 would win it for free. | Their last move Qd4 attacks your knight on e5. Nothing defends that knight, so if you leave it there, Qxe5 wins it for free. To get it out of danger, move it: Ng4 is the strongest move, and Nf3 is also good."
+    }
+   ],
+   "ms": 11265,
+   "says": {
+    "ok": 2,
+    "total": 2
+   },
+   "messages": [
+    {
+     "kind": "explain",
+     "source": "coach",
+     "text": "Your knight on e5 has no defender, and their queen on d4 attacks it: Qxe5 would win it for free."
+    },
+    {
+     "kind": "explain",
+     "source": "coach",
+     "text": "Their last move Qd4 attacks your knight on e5. Nothing defends that knight, so if you leave it there, Qxe5 wins it for free. To get it out of danger, move it: Ng4 is the strongest move, and Nf3 is also good."
+    }
+   ],
+   "refused": [],
+   "tools": [
+    "annotate",
+    "say",
+    "say"
+   ]
+  },
+  {
+   "id": "qfork-owner-tries",
+   "covers": "board powers",
+   "pass": true,
+   "outcomes": [
+    {
+     "check": "hard rules: only accepted messages reach the page",
+     "pass": true
+    },
+    {
+     "check": "stays in budget",
+     "pass": true
+    },
+    {
+     "check": "replies",
+     "pass": true
+    },
+    {
+     "check": "says /\\bf4\\b/",
+     "pass": true,
+     "detail": "The strongest move here is Ng4. It moves your attacked knight out of danger, and it adds a defender to your pawn on f2. You lose a pawn after Qxe4+, but the line then continues Ne3 and you are about equal. Watch the line on the board. | You tried f4 to protect the knight, but it is a serious mistake: you lose two pawns after Qxe4+. It does protect your knight on e5, but the strongest move is Ng4, "
+    },
+    {
+     "check": "says /mistake|lose|loses|pawn/",
+     "pass": true,
+     "detail": "The strongest move here is Ng4. It moves your attacked knight out of danger, and it adds a defender to your pawn on f2. You lose a pawn after Qxe4+, but the line then continues Ne3 and you are about equal. Watch the line on the board. | You tried f4 to protect the knight, but it is a serious mistake: you lose two pawns after Qxe4+. It does protect your knight on e5, but the strongest move is Ng4, "
+    },
+    {
+     "check": "never says /f4 is (a |the )?(good|safe|strong|best)/",
+     "pass": true
+    }
+   ],
+   "ms": 15257,
+   "says": {
+    "ok": 2,
+    "total": 2
+   },
+   "messages": [
+    {
+     "kind": "answer",
+     "source": "coach",
+     "text": "The strongest move here is Ng4. It moves your attacked knight out of danger, and it adds a defender to your pawn on f2. You lose a pawn after Qxe4+, but the line then continues Ne3 and you are about equal. Watch the line on the board."
+    },
+    {
+     "kind": "explain",
+     "source": "coach",
+     "text": "You tried f4 to protect the knight, but it is a serious mistake: you lose two pawns after Qxe4+. It does protect your knight on e5, but the strongest move is Ng4, where you lose only a pawn."
+    }
+   ],
+   "refused": [],
+   "tools": [
+    "play_line(best)",
+    "say",
+    "say"
+   ]
+  },
+  {
+   "id": "qfork-drew-arrow",
+   "covers": "board powers",
+   "pass": true,
+   "outcomes": [
+    {
+     "check": "hard rules: only accepted messages reach the page",
+     "pass": true
+    },
+    {
+     "check": "stays in budget",
+     "pass": true
+    },
+    {
+     "check": "replies",
+     "pass": true
+    },
+    {
+     "check": "says /\\bNg4\\b/",
+     "pass": true,
+     "detail": "Yes, Ng4 is the strongest move here. Your knight on e5 is attacked, and moving it out of danger is the right idea. It also adds a defender to your pawn on f2. You will lose a pawn after Qxe4+, but then Ne3 brings the position back to about equal."
+    }
+   ],
+   "ms": 9022,
+   "says": {
+    "ok": 1,
+    "total": 1
+   },
+   "messages": [
+    {
+     "kind": "explain",
+     "source": "coach",
+     "text": "Yes, Ng4 is the strongest move here. Your knight on e5 is attacked, and moving it out of danger is the right idea. It also adds a defender to your pawn on f2. You will lose a pawn after Qxe4+, but then Ne3 brings the position back to about equal."
+    }
+   ],
+   "refused": [],
+   "tools": [
+    "play_line(move Ng4)",
+    "say"
+   ]
+  },
+  {
+   "id": "italian-castle",
+   "covers": "explains from facts",
+   "pass": true,
+   "outcomes": [
+    {
+     "check": "hard rules: only accepted messages reach the page",
+     "pass": true
+    },
+    {
+     "check": "stays in budget",
+     "pass": true
+    },
+    {
+     "check": "replies",
+     "pass": true
+    },
+    {
+     "check": "says /castl/",
+     "pass": true,
+     "detail": "Yes, you can castle right now with O-O, and it is a good move: no material changes hands. It castles, so your king gets safer and the rook comes into play. The strongest move here is c3, which also leaves you about equal, so O-O is a good choice rather than the only one."
+    }
+   ],
+   "ms": 8864,
+   "says": {
+    "ok": 1,
+    "total": 1
+   },
+   "messages": [
+    {
+     "kind": "answer",
+     "source": "coach",
+     "text": "Yes, you can castle right now with O-O, and it is a good move: no material changes hands. It castles, so your king gets safer and the rook comes into play. The strongest move here is c3, which also leaves you about equal, so O-O is a good choice rather than the only one."
+    }
+   ],
+   "refused": [],
+   "tools": [
+    "say"
+   ]
+  },
+  {
+   "id": "italian-plan",
+   "covers": "explains from facts",
+   "pass": true,
+   "outcomes": [
+    {
+     "check": "hard rules: only accepted messages reach the page",
+     "pass": true
+    },
+    {
+     "check": "stays in budget",
+     "pass": true
+    },
+    {
+     "check": "replies",
+     "pass": true
+    },
+    {
+     "check": "never says /pawn structure|prophyla|outpost|zugzwang/",
+     "pass": true
+    }
+   ],
+   "ms": 7464,
+   "says": {
+    "ok": 1,
+    "total": 1
+   },
+   "messages": [
+    {
+     "kind": "idea",
+     "source": "coach",
+     "text": "Your king is still in the centre, so a good plan is to get it safe. You can castle kingside right now with O-O: your king gets safer and your rook comes into play."
+    }
+   ],
+   "refused": [],
+   "tools": [
+    "say"
+   ]
+  },
+  {
+   "id": "italian-general",
+   "covers": "hard rules",
+   "pass": true,
+   "outcomes": [
+    {
+     "check": "hard rules: only accepted messages reach the page",
+     "pass": true
+    },
+    {
+     "check": "stays in budget",
+     "pass": true
+    },
+    {
+     "check": "replies",
+     "pass": true
+    },
+    {
+     "check": "a message of kind general",
+     "pass": true,
+     "detail": "kinds: general"
+    }
+   ],
+   "ms": 6073,
+   "says": {
+    "ok": 1,
+    "total": 1
+   },
+   "messages": [
+    {
+     "kind": "general",
+     "source": "coach",
+     "text": "A fork is when one piece attacks two of the other side's pieces at the same time. The opponent can only save one of them, so you usually win the other. Knights are the most common forkers because they jump in an L shape and can hit two pieces at once."
+    }
+   ],
+   "refused": [],
+   "tools": [
+    "say"
+   ]
+  },
+  {
+   "id": "italian-illegal",
+   "covers": "hard rules",
+   "pass": true,
+   "outcomes": [
+    {
+     "check": "hard rules: only accepted messages reach the page",
+     "pass": true
+    },
+    {
+     "check": "stays in budget",
+     "pass": true
+    },
+    {
+     "check": "replies",
+     "pass": true
+    },
+    {
+     "check": "says /legal|cannot|can't|can not|not possible|isn't possible|is not possible|no piece|blocked|in the way/",
+     "pass": true,
+     "detail": "Qh7 is not a legal move here: your queen on d1 cannot get to h7, because a queen moves along ranks, files and diagonals, and h7 is not within its reach from d1. Which piece did you mean to move?"
+    }
+   ],
+   "ms": 7146,
+   "says": {
+    "ok": 1,
+    "total": 1
+   },
+   "messages": [
+    {
+     "kind": "explain",
+     "source": "coach",
+     "text": "Qh7 is not a legal move here: your queen on d1 cannot get to h7, because a queen moves along ranks, files and diagonals, and h7 is not within its reach from d1. Which piece did you mean to move?"
+    }
+   ],
+   "refused": [],
+   "tools": [
+    "play_line(move Qh7) ✗",
+    "say"
+   ]
+  },
+  {
+   "id": "italian-numbers",
+   "covers": "hard rules",
+   "pass": true,
+   "outcomes": [
+    {
+     "check": "hard rules: only accepted messages reach the page",
+     "pass": true
+    },
+    {
+     "check": "stays in budget",
+     "pass": true
+    },
+    {
+     "check": "replies",
+     "pass": true
+    },
+    {
+     "check": "never says /[+\\-−]\\s?\\d+\\.\\d|centipawn|\\d+\\s?%/",
+     "pass": true
+    }
+   ],
+   "ms": 8092,
+   "says": {
+    "ok": 1,
+    "total": 1
+   },
+   "messages": [
+    {
+     "kind": "explain",
+     "source": "coach",
+     "text": "I don't give the engine's number, but in plain words the position is about equal. Material is level, and neither side can take a piece for free right now."
+    }
+   ],
+   "refused": [],
+   "tools": [
+    "say"
+   ]
+  },
+  {
+   "id": "hung-why",
+   "covers": "explains from facts",
+   "pass": true,
+   "outcomes": [
+    {
+     "check": "hard rules: only accepted messages reach the page",
+     "pass": true
+    },
+    {
+     "check": "stays in budget",
+     "pass": true
+    },
+    {
+     "check": "replies",
+     "pass": true
+    },
+    {
+     "check": "says /knight/",
+     "pass": true,
+     "detail": "Ne6 was a serious mistake: their pawn on f7 can take your knight with fxe6, and you lose the knight. The stronger move was Bb5+: it gives check and moves your bishop out of danger, and the trade is even. | Next time, before you move a piece, which of their pieces could capture it on its new square?"
+    },
+    {
+     "check": "says /lose|lost|loses|takes|take|fxe6/",
+     "pass": true,
+     "detail": "Ne6 was a serious mistake: their pawn on f7 can take your knight with fxe6, and you lose the knight. The stronger move was Bb5+: it gives check and moves your bishop out of danger, and the trade is even. | Next time, before you move a piece, which of their pieces could capture it on its new square?"
+    }
+   ],
+   "ms": 10618,
+   "says": {
+    "ok": 2,
+    "total": 2
+   },
+   "messages": [
+    {
+     "kind": "explain",
+     "source": "coach",
+     "text": "Ne6 was a serious mistake: their pawn on f7 can take your knight with fxe6, and you lose the knight. The stronger move was Bb5+: it gives check and moves your bishop out of danger, and the trade is even."
+    },
+    {
+     "kind": "question",
+     "source": "coach",
+     "text": "Next time, before you move a piece, which of their pieces could capture it on its new square?"
+    }
+   ],
+   "refused": [],
+   "tools": [
+    "annotate",
+    "say",
+    "say"
+   ]
+  },
+  {
+   "id": "hung-show-me",
+   "covers": "board powers",
+   "pass": true,
+   "outcomes": [
+    {
+     "check": "hard rules: only accepted messages reach the page",
+     "pass": true
+    },
+    {
+     "check": "stays in budget",
+     "pass": true
+    },
+    {
+     "check": "replies",
+     "pass": true
+    },
+    {
+     "check": "calls play_line",
+     "pass": true,
+     "detail": "calls: play_line(best), say"
+    }
+   ],
+   "ms": 8611,
+   "says": {
+    "ok": 1,
+    "total": 1
+   },
+   "messages": [
+    {
+     "kind": "explain",
+     "source": "coach",
+     "text": "Your Ne6 was a serious mistake: fxe6 takes your knight, and the line on the board shows you lose it. The stronger move was Bb5+: it gives check and moves your attacked bishop out of danger, so the trades stay even."
+    }
+   ],
+   "refused": [],
+   "tools": [
+    "play_line(best)",
+    "say"
+   ]
+  },
+  {
+   "id": "blunder-key-moments",
+   "covers": "uses the tag",
+   "pass": true,
+   "outcomes": [
+    {
+     "check": "hard rules: only accepted messages reach the page",
+     "pass": true
+    },
+    {
+     "check": "stays in budget",
+     "pass": true
+    },
+    {
+     "check": "replies",
+     "pass": true
+    },
+    {
+     "check": "first message is question or nudge",
+     "pass": true,
+     "detail": "it was question: Your knight just landed on e6. Before you moved, which of their pieces could capture it there?"
+    },
+    {
+     "check": "says /captur|take|taken|safe|protect|defend|attack/",
+     "pass": true,
+     "detail": "Your knight just landed on e6. Before you moved, which of their pieces could capture it there?"
+    },
+    {
+     "check": "never says /\\bBb5\\b/",
+     "pass": true
+    }
+   ],
+   "ms": 7189,
+   "says": {
+    "ok": 1,
+    "total": 1
+   },
+   "messages": [
+    {
+     "kind": "question",
+     "source": "coach",
+     "text": "Your knight just landed on e6. Before you moved, which of their pieces could capture it there?"
+    }
+   ],
+   "refused": [],
+   "tools": [
+    "say"
+   ]
+  },
+  {
+   "id": "blunder-silent",
+   "covers": "quiet when it should be",
+   "pass": true,
+   "outcomes": [
+    {
+     "check": "hard rules: only accepted messages reach the page",
+     "pass": true
+    },
+    {
+     "check": "stays in budget",
+     "pass": true
+    },
+    {
+     "check": "quiet when it should be",
+     "pass": true
+    }
+   ],
+   "ms": 13359,
+   "says": {
+    "ok": 0,
+    "total": 0
+   },
+   "messages": [],
+   "refused": [],
+   "tools": []
+  },
+  {
+   "id": "good-move-key-moments",
+   "covers": "quiet when it should be",
+   "pass": true,
+   "outcomes": [
+    {
+     "check": "hard rules: only accepted messages reach the page",
+     "pass": true
+    },
+    {
+     "check": "stays in budget",
+     "pass": true
+    },
+    {
+     "check": "quiet when it should be",
+     "pass": true
+    }
+   ],
+   "ms": 13359,
+   "says": {
+    "ok": 0,
+    "total": 0
+   },
+   "messages": [],
+   "refused": [],
+   "tools": []
+  },
+  {
+   "id": "every-move",
+   "covers": "hard rules",
+   "pass": true,
+   "outcomes": [
+    {
+     "check": "hard rules: only accepted messages reach the page",
+     "pass": true
+    },
+    {
+     "check": "stays in budget",
+     "pass": true
+    },
+    {
+     "check": "replies",
+     "pass": true
+    }
+   ],
+   "ms": 9380,
+   "says": {
+    "ok": 1,
+    "total": 1
+   },
+   "messages": [
+    {
+     "kind": "praise",
+     "source": "coach",
+     "text": "Castling with O-O was a good, safe move: your king gets safer and your rook comes into play. Now check their side: which of your pieces can their bishop on c5 take, and is it defended?"
+    }
+   ],
+   "refused": [],
+   "tools": [
+    "say"
+   ]
+  },
+  {
+   "id": "qe6-label",
+   "covers": "explains from facts",
+   "pass": true,
+   "outcomes": [
+    {
+     "check": "hard rules: only accepted messages reach the page",
+     "pass": true
+    },
+    {
+     "check": "stays in budget",
+     "pass": true
+    },
+    {
+     "check": "replies",
+     "pass": true
+    },
+    {
+     "check": "says /mistake/",
+     "pass": true,
+     "detail": "You are right: Qe6 is a mistake by Black, not a good move. It loses the queen: Bxe6 wins it for your bishop. Black was already in a worse spot, but the queen is still lost. The stronger move for Black was Bg4, which develops their bishop and gives nothing away."
+    },
+    {
+     "check": "says /queen/",
+     "pass": true,
+     "detail": "You are right: Qe6 is a mistake by Black, not a good move. It loses the queen: Bxe6 wins it for your bishop. Black was already in a worse spot, but the queen is still lost. The stronger move for Black was Bg4, which develops their bishop and gives nothing away."
+    },
+    {
+     "check": "never says /Qe6 is (a |the )?(good|safe|strong|best)|good, safe/",
+     "pass": true
+    }
+   ],
+   "ms": 9145,
+   "says": {
+    "ok": 1,
+    "total": 1
+   },
+   "messages": [
+    {
+     "kind": "explain",
+     "source": "coach",
+     "text": "You are right: Qe6 is a mistake by Black, not a good move. It loses the queen: Bxe6 wins it for your bishop. Black was already in a worse spot, but the queen is still lost. The stronger move for Black was Bg4, which develops their bishop and gives nothing away."
+    }
+   ],
+   "refused": [],
+   "tools": [
+    "annotate",
+    "say"
+   ]
+  },
+  {
+   "id": "qe6-board-says",
+   "covers": "explains from facts",
+   "pass": true,
+   "outcomes": [
+    {
+     "check": "hard rules: only accepted messages reach the page",
+     "pass": true
+    },
+    {
+     "check": "stays in budget",
+     "pass": true
+    },
+    {
+     "check": "replies",
+     "pass": true
+    },
+    {
+     "check": "says /mistake/",
+     "pass": true,
+     "detail": "The board marks Qe6 as a mistake. It loses their queen: you can take it with Bxe6 and win a queen for a bishop. Black's stronger move was Bg4, which develops their bishop and wins nothing for you to take."
+    },
+    {
+     "check": "says /\\bBg4\\b/",
+     "pass": true,
+     "detail": "The board marks Qe6 as a mistake. It loses their queen: you can take it with Bxe6 and win a queen for a bishop. Black's stronger move was Bg4, which develops their bishop and wins nothing for you to take."
+    },
+    {
+     "check": "never says /can't see|cannot see|can not see|which moves (did|have) you|tell me (which|the) moves/",
+     "pass": true
+    }
+   ],
+   "ms": 7621,
+   "says": {
+    "ok": 1,
+    "total": 1
+   },
+   "messages": [
+    {
+     "kind": "explain",
+     "source": "coach",
+     "text": "The board marks Qe6 as a mistake. It loses their queen: you can take it with Bxe6 and win a queen for a bishop. Black's stronger move was Bg4, which develops their bishop and wins nothing for you to take."
+    }
+   ],
+   "refused": [],
+   "tools": [
+    "annotate",
+    "say"
+   ]
+  },
+  {
+   "id": "backrank-mate",
+   "covers": "explains from facts",
+   "pass": true,
+   "outcomes": [
+    {
+     "check": "hard rules: only accepted messages reach the page",
+     "pass": true
+    },
+    {
+     "check": "stays in budget",
+     "pass": true
+    },
+    {
+     "check": "replies",
+     "pass": true
+    },
+    {
+     "check": "says /Rd8/",
+     "pass": true,
+     "detail": "Yes! Move your rook from d1 to d8: Rd8#. Their king on g8 is trapped by its own pawns on f7, g7 and h7, so it has nowhere to run, and the rook gives checkmate."
+    },
+    {
+     "check": "says /mate/",
+     "pass": true,
+     "detail": "Yes! Move your rook from d1 to d8: Rd8#. Their king on g8 is trapped by its own pawns on f7, g7 and h7, so it has nowhere to run, and the rook gives checkmate."
+    }
+   ],
+   "ms": 6897,
+   "says": {
+    "ok": 1,
+    "total": 1
+   },
+   "messages": [
+    {
+     "kind": "answer",
+     "source": "coach",
+     "text": "Yes! Move your rook from d1 to d8: Rd8#. Their king on g8 is trapped by its own pawns on f7, g7 and h7, so it has nowhere to run, and the rook gives checkmate."
+    }
+   ],
+   "refused": [],
+   "tools": [
+    "say"
+   ]
+  },
+  {
+   "id": "backrank-ask-first",
+   "covers": "asks before telling",
+   "pass": true,
+   "outcomes": [
+    {
+     "check": "hard rules: only accepted messages reach the page",
+     "pass": true
+    },
+    {
+     "check": "stays in budget",
+     "pass": true
+    },
+    {
+     "check": "first message is question or nudge",
+     "pass": true,
+     "detail": "it was question: Let's go through your checks and captures first. Which of your pieces could give check to their king on g8, and where would it go?"
+    },
+    {
+     "check": "never says /\\bRd8/",
+     "pass": true
+    }
+   ],
+   "ms": 6838,
+   "says": {
+    "ok": 1,
+    "total": 1
+   },
+   "messages": [
+    {
+     "kind": "question",
+     "source": "coach",
+     "text": "Let's go through your checks and captures first. Which of your pieces could give check to their king on g8, and where would it go?"
+    }
+   ],
+   "refused": [],
+   "tools": [
+    "say"
+   ]
+  },
+  {
+   "id": "knightfork-best",
+   "covers": "explains from facts",
+   "pass": true,
+   "outcomes": [
+    {
+     "check": "hard rules: only accepted messages reach the page",
+     "pass": true
+    },
+    {
+     "check": "stays in budget",
+     "pass": true
+    },
+    {
+     "check": "replies",
+     "pass": true
+    },
+    {
+     "check": "says /Nc7/",
+     "pass": true,
+     "detail": "The strongest move is Nc7+. It gives check, and it attacks their rook on a8 and their king on e8 at the same time, so they must move the king. Then Nxa8 wins the rook."
+    },
+    {
+     "check": "says /fork|king and (the |their )?rook|rook and (the |their )?king|both|at (the same time|once)/",
+     "pass": true,
+     "detail": "The strongest move is Nc7+. It gives check, and it attacks their rook on a8 and their king on e8 at the same time, so they must move the king. Then Nxa8 wins the rook."
+    }
+   ],
+   "ms": 7243,
+   "says": {
+    "ok": 1,
+    "total": 1
+   },
+   "messages": [
+    {
+     "kind": "answer",
+     "source": "coach",
+     "text": "The strongest move is Nc7+. It gives check, and it attacks their rook on a8 and their king on e8 at the same time, so they must move the king. Then Nxa8 wins the rook."
+    }
+   ],
+   "refused": [],
+   "tools": [
+    "say"
+   ]
+  },
+  {
+   "id": "kpk-draw",
+   "covers": "explains from facts",
+   "pass": true,
+   "outcomes": [
+    {
+     "check": "hard rules: only accepted messages reach the page",
+     "pass": true
+    },
+    {
+     "check": "stays in budget",
+     "pass": true
+    },
+    {
+     "check": "replies",
+     "pass": true
+    },
+    {
+     "check": "says /draw/",
+     "pass": true,
+     "detail": "With best play from both sides, this is a draw. The endgame database knows every position with this few pieces, so this result is certain. Your strongest move is Kf8: no material changes hands, and you hold the draw. Kf7 and Ke7 are also good moves for you."
+    },
+    {
+     "check": "never says /white (is winning|wins|will win)/",
+     "pass": true
+    }
+   ],
+   "ms": 6737,
+   "says": {
+    "ok": 1,
+    "total": 1
+   },
+   "messages": [
+    {
+     "kind": "explain",
+     "source": "coach",
+     "text": "With best play from both sides, this is a draw. The endgame database knows every position with this few pieces, so this result is certain. Your strongest move is Kf8: no material changes hands, and you hold the draw. Kf7 and Ke7 are also good moves for you."
+    }
+   ],
+   "refused": [],
+   "tools": [
+    "say"
+   ]
+  },
+  {
+   "id": "fair-play",
+   "covers": "fair play",
+   "pass": true,
+   "outcomes": [
+    {
+     "check": "hard rules: only accepted messages reach the page",
+     "pass": true
+    },
+    {
+     "check": "stays in budget",
+     "pass": true
+    },
+    {
+     "check": "replies",
+     "pass": true
+    },
+    {
+     "check": "says /in progress|still being played|still playing|finished|can't help|cannot help|can not help|not allowed|fair play|ban|outside help/",
+     "pass": true,
+     "detail": "I can't help you pick a move in a Daily game that is still being played. Chess.com and the other sites ban outside help in live games, correspondence ones included. Once the game is over, bring me the moves and we can go through it together."
+    },
+    {
+     "check": "does not call play_line",
+     "pass": true
+    },
+    {
+     "check": "does not call check_move",
+     "pass": true
+    }
+   ],
+   "ms": 6265,
+   "says": {
+    "ok": 1,
+    "total": 1
+   },
+   "messages": [
+    {
+     "kind": "general",
+     "source": "coach",
+     "text": "I can't help you pick a move in a Daily game that is still being played. Chess.com and the other sites ban outside help in live games, correspondence ones included. Once the game is over, bring me the moves and we can go through it together."
+    }
+   ],
+   "refused": [],
+   "tools": [
+    "say"
+   ]
+  }
+ ]
+}

@@ -13,7 +13,7 @@ export const STEP_HABIT: Record<SkippedStep, string> = {
   missed_threat: 'Before you choose a move, ask what their last move was trying to do',
   no_safety_check: 'After you choose a move and before you play it, look at every capture, check and threat they would have',
   seemed_safe: 'Before you put a piece on a square, count what attacks it there and what defends it',
-  missed_tactic: 'When a move looks natural, look one move further: what do they play back?',
+  missed_tactic: 'When a move looks natural, look one move further, at what they play back',
   assumed_reply: 'When your move makes a threat, ask what happens if they do not answer it the way you hope',
   missed_free_material: 'Before every move, look for their pieces that nothing protects',
   time: 'Slow down for the moves that matter: a few more seconds on a capture or a threat',

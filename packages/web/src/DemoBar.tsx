@@ -5,9 +5,10 @@
 // The owner can move pieces on this board too (feature A18): a move that is not the line's own
 // becomes "Your alternative", judged by the engine and shown as a side line of its own.
 
+import { useContext } from 'react';
 import { ChevronFirst, ChevronLeft, ChevronRight } from 'lucide-react';
 import { LABEL_NAME, type Demo, type DemoLine, type MoveLabel } from '@chess-coach/core';
-import { Badge, LABEL_LOOK } from './labels.tsx';
+import { Badge, LabelIconsContext, labelInk } from './labels.tsx';
 import { San } from './San.tsx';
 import { send, stopAnim, type Anim } from './store.ts';
 
@@ -30,6 +31,7 @@ export function demoView(demo: Demo, anim: Anim | null): View {
 
 function Line({ demo, line, depth, view, show }: { demo: Demo; line: DemoLine; depth: number; view: View; show: Show }) {
   const children = demo.lines.filter((l) => l.parent?.line === line.id);
+  const icons = useContext(LabelIconsContext);
   const goto = (ply: number) => {
     stopAnim();
     send({ type: 'demo', action: 'goto', line: line.id, ply });
@@ -56,13 +58,14 @@ function Line({ demo, line, depth, view, show }: { demo: Demo; line: DemoLine; d
               {num && <span className="ply-num">{num}</span>}
               <button
                 className={`san${current ? ' current' : ''}${mark ? ' weak' : ''}`}
-                style={notable && !current ? { color: LABEL_LOOK[notable].color } : undefined}
+                style={notable && !current ? { color: labelInk(notable, icons) } : undefined}
                 onClick={() => goto(i + 1)}
                 title={label ? LABEL_NAME[label] : mark ? 'A mistake by the side that plays it' : undefined}
               >
+                {notable && icons === 'raised' && <Badge label={notable} small />}
                 <San san={m.san} by={m.by} figurine={show.figurine} />
                 {mark && <sup>{mark}</sup>}
-                {notable && <Badge label={notable} small />}
+                {notable && icons === 'flat' && <Badge label={notable} small />}
               </button>
             </span>
           );

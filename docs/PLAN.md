@@ -46,16 +46,16 @@ package 4.14, built the same day (D108)._
 |---|---|---|
 | 1 | Toolchain | — |
 | 2 | Spikes | — |
-| 3 | Foundation | A1, H1, I1, I2, I7, I9, I13, I14, I15, I16, I17, I18, K1, K7 |
+| 3 | Foundation | A1, H1, I1, I2, I7, I9, I13, I14, I15, I16, I17, I18, I19, K1, K7 |
 | 4 | Coach on the page | A0, A2, A3, A4, A6, A7, A10, A11, A12, A13, A14, A15, A16, A17, A18, A19, A20, A21, H2, H3, H4, H9, H11, H13, H14, H15, H16, H17, H18, H19, H20 |
-| 5 | Import and review | B1, B2, B3, B4, B5, B7, B8, B9, B10, G1, G2, G5, G6, H5, H8, H10, H12 |
+| 5 | Import and review | B1, B2, B3, B4, B5, B7, B8, B9, B10, B11, G1, G2, G5, G6, H5, H8, H10, H12 |
 | 6 | Puzzles and drills | C1, C2, C3, C4, C5, C6, C7, C8, C9, G7, H6, I4, J2, J3, J6 |
-| 7 | Sparring and bots | A5, A8, A9, F4, F6, F9, H7, I10 |
-| 8 | Repertoire | B6, D1, D2, D3, D4, D5, D6, D7, D8, D9, D10, D11, D12, D13, G3, I3, I6, J1, J4, J5, J7 |
+| 7 | Sparring and bots | A5, A8, A9, F4, F6, F9, F10, H7, I10, F11, I20, I22 |
+| 8 | Repertoire | B6, D1, D2, D3, D4, D5, D6, D7, D8, D9, D10, D11, D12, D13, D14, D15, G3, I3, I6, J1, J4, J5, J7 |
 | 9 | Lessons and curriculum | F1, F2, F5, F7, I5, I8 |
 | 10 | Courses | E1, E2, E3, E4, E5, E6, E7, J8, J9 |
 | 11 | Daily plan and progress | F3, F8, G4, G8, G9, G10, K2, K3, K4, K5, K6 |
-| 12 | Parity polish | I11 |
+| 12 | Parity polish | I11, I21 |
 
 I12 (online play against humans and the rest of the social side) is parked: decision D24.
 
@@ -104,7 +104,7 @@ decision.
 
 **Goal:** a working board on localhost with an analysis board and an editor, on the real architecture.
 
-**Features:** A1, H1, I1, I2, I7, I9, I13, I14, I15, I16, I17, I18, K1, K7
+**Features:** A1, H1, I1, I2, I7, I9, I13, I14, I15, I16, I17, I18, I19, K1, K7
 
 **Depends on:** Phases 1–2.
 
@@ -122,6 +122,7 @@ decision.
 | 3.10 Menu, reset, icons, quick settings (I13, I14, I15, K7) | The mode picker and one menu wired to every action; "Reset board" (start, or the first position of what is loaded); piece icons in every list of moves; the *View* menu, presets, search, tabs, steppers and reset in the settings page | A preset changes exactly its keys; a reset keeps a set-up position when asked; Playwright: switch modes, reset, toggle from the *View* menu |
 | 3.11 Look and layout (I16) | One set of design tokens (dark and light) and one set of shared controls (`ui.tsx`: popover, menu, segmented control, sheet, step buttons); a toolbar with the mode picker, the *Game* menu, the *View* switches and the settings button; three flat panes; a settings window with the groups down the side; the coach's options behind one button; self-hosted fonts and one icon set; `display.appearance` and `display.coachFont` | Driven in a browser in dark and light at 1440, 1000 and 600 wide; every old action still reachable; text contrast at least 4.5:1; keyboard: Tab stays inside a dialog, arrows move through a menu, Escape closes |
 | 3.12 The computer's load; coordinates outside (I18, I9; built 2026-11-17) | `server/system.ts` samples the CPU (from `os`), the memory, this server, the Stockfish engines (`tasklist`) and the NVIDIA GPU (`nvidia-smi`) every three seconds while a page is open (`display.systemStats`); three meters in the toolbar with the numbers on press; the board's coordinates in a gutter outside the squares | Fast: nvidia-smi's and tasklist's output read, a sample made only while wanted; Playwright: the whole suite with the gutter (squares found from the board, not the frame) |
+| 3.13 Picture of the board (I19) | Save or copy the board on screen as an image, from the *Game* menu; not on a course position | Playwright: the saved file is an image and shows the position |
 
 **Done when**
 
@@ -178,7 +179,7 @@ decision.
 
 **Goal:** the owner's finished games come in, and one game can be reviewed the way a coach reviews.
 
-**Features:** B1, B2, B3, B4, B5, B7, B8, B9, B10, G1, G2, G5, G6, H5, H8, H10, H12
+**Features:** B1, B2, B3, B4, B5, B7, B8, B9, B10, B11, G1, G2, G5, G6, H5, H8, H10, H12
 
 **Depends on:** Phase 4; usernames (Q1, Q2).
 
@@ -192,6 +193,7 @@ decision.
 | 5.6 Socratic replay (B4) | The review activity's state machine, the hint ladder with its stop rules, "show me", the hint log; agent `coach-review` and playbook `review-game` | Harness scenarios for each stop rule |
 | 5.7 Report and journal (B10, G6, H8) | The review report: 2–4 takeaways, positive sandwich, the chart as an option; the takeaway journal; session notes | The report cites only validated facts |
 | 5.8 Skill profile (G2, G5, H5) | Blunders per 100 live moves, hung pieces per game, opening-loss rate, conversion rate; skipped-step counts over time; the band estimate; `owner_profile` | Fixture games give known numbers |
+| 5.9 "Not sure" (B11) | Moves near the line between two labels are searched again; when the two searches disagree the move has no label. What the board shows as lost material is never hidden (D47). A setting | A fixture whose two searches disagree gets no label; a hung piece always keeps its label; the same input gives the same output |
 
 **Done when**
 
@@ -240,7 +242,7 @@ decision.
 
 **Goal:** the owner can play a human-like opponent at any level, with the coach beside the board.
 
-**Features:** A5, A8, A9, F4, F6, F9, H7, I10
+**Features:** A5, A8, A9, F4, F6, F9, F10, H7, I10, F11, I20, I22
 
 **Depends on:** Phase 4; S4. (Phase 6 for C9's play-out code.)
 
@@ -257,6 +259,9 @@ S4 is still open, so how human the lowest bots are has not been measured; the pa
 | 7.6 Mini-games (F6) | Custom starts and goals (pawn wars, queen vs pawns…) | One mini-game end to end |
 | 7.7 `coach-spar` | Agent and `spar-commentary` playbook | 10+ harness scenarios, including "never suggests a move unasked" |
 | 7.8 Upgrades | The findable move (H12) ranked by Maia's probabilities; engine-style bots as a labelled option | Fixtures |
+| 7.9 Play the coach (F10) | A full game on the *Play* tab against the coach: Maia's moves at the owner's level or a chosen one, a word on each move, the chat beside the board, the hint ladder (question, nudge, the engine's move drawn), agent `coach-play` and playbook `play-coach`; "play me" in the analysis chat offers it, from the start or from the board's position; the analysis coach unchanged | Engine: the ladder, the chat, no move before its turn, the fair-play guard, one greeting a game; Playwright: "Play me", a game, the chat, the arrow; harness: ten scenarios |
+| 7.10 Play from here (F11) | Built on the game from a position that comes with the game against the coach (F10). The button on the analysis board and under each key moment; any bot, either side; the earlier moves kept in the list; takeback stops at the start position; through the fair-play guard; not counted in the level or the bot suggestion | A game from a key moment end to end; a position of a game in progress is refused |
+| 7.11 Sounds and premoves (I20, I22) | A short tune for a win, a loss and a draw; one premove at a time in games against the bots (`play.premoves`, off) | Playwright: a legal premove is played, an illegal one dropped; off by default |
 
 **Done when**
 
@@ -272,7 +277,7 @@ S4 is still open, so how human the lowest bots are has not been measured; the pa
 
 **Goal:** a validated repertoire the owner can drill, check against real games, and extend.
 
-**Features:** B6, D1, D2, D3, D4, D5, D6, D7, D8, D9, D10, D11, D12, D13, G3, I3, I6, J1, J4, J5, J7
+**Features:** B6, D1, D2, D3, D4, D5, D6, D7, D8, D9, D10, D11, D12, D13, D14, D15, G3, I3, I6, J1, J4, J5, J7
 
 **Depends on:** Phases 5–6; S5; the owner's opening choices (Q18).
 
@@ -296,6 +301,9 @@ S4 is still open, so how human the lowest bots are has not been measured; the pa
 | 8.16 The Réti (D10, Q18) | The Réti / Nimzo-Larsen built from the book, its words written chapter by chapter, approved by the owner | Its report: every line V1–V7 passed, every move book |
 | 8.18 Grounded or made (D13); the walk redesigned (D9) | Where each repertoire move comes from (`MoveFrom`: the outline, the book, the owner's level, an import, the starter builder) worked out from the stored outline and what the build kept; who wrote each position's words (`WordsBy`, migration 15, `author.ts apply --by`); who drew up an outline's chapter list (`listBy`); the Openings tab's walk rebuilt: the moves walked as steps back, the chapter, the move with its labels, the why with who wrote it, the replies as a table of master games and the owner's level, *Where it comes from* beside the chapters; the coach as a pane of its own | Fast: who wrote the words kept; Playwright: an imported repertoire labelled so, the replies' columns, a step back from the move list |
 | 8.19 Black: the Accelerated Dragon and the King's Indian (D10, Q18) | The owner's choice (Q18 for Black): an outline drawn up by Claude from it (45 chapters, `listBy: claude`), probed against the masters' games first (every move in 25 or more; where the masters' usual move leaves the setup, the setup's move: D97), built from the book like the Réti, its words from the facts; the owner's approval | The probe; the build's report: every line V1–V7 passed, every move book |
+| 8.20 Whole lines in Practice (D14) | What to practise chosen on the left (an opening, a chapter, all, the traps); the line played move by move, asked first, with one more try, a hint and the answer; due lines first, then new ones within the day's number, then the one played longest ago; clean runs kept (migration 16, `opening_lines`); single positions and "show me first" as options; waiting lines approved there | Core: the lines and the pick; trainer: nothing of the answer sent before a try, slips, hints, the day's limit, the guard; Playwright: an opening picked and a line played |
+| 8.21 Picked lines and the second book (D15) | An outline's chapter may hold whole lines picked by hand, each with where it was checked (`lines`, D125): their moves are played and their replies prepared like a chapter's, a line going on from one is in its chapter, and a chapter with only picked lines needs no moves of its own. An outline may ask for the second book (`secondBook`, D124): where the masters played a move or a position in fewer than the book rule's games, the games of Lichess players rated `repertoire.strongFrom` and up (rapid and classical) ground it, asked only there; V4 accepts either and says which. Its own `budget`. Each move says what grounds it (the walk, the card, the review screen) and who picked its line. `tools/line-probe.ts` to probe lines while picking them | Core: picked lines read, refused with the reason, their chapters; the build with the second book (asked only where needed, each move's grounding, replies from the strong players' games where the masters hardly played); V4 with and without it |
+| 8.22 Black: the Sicilian Four Knights and the Tarrasch; the French (Rubinstein) and the QGD (D15) | The owner's two pasted courses as two more Black repertoires (8.15), kept beside the Accelerated Dragon: the chapters the courses' (Christof Sielecki's book *My First Chess Opening Repertoire* and Jon Ludvig Hammer's Chessable course *Hammer's: My First Opening Repertoire for Black*), each with the variations it chooses where they are known, the lines picked by Claude for every chapter from public Lichess studies and the two books, probed, then built from the book around them to about 600 lines each, their words from the facts; the owner's approval | The probe (every picked line grounded); the build's report: every line V1–V7 passed, every move book |
 | 8.17 The coach beside the repertoire (D12) | The Openings tab tells the server where the owner has walked; a question there goes to `coach-opening` with that position's facts and the engine's verdict on the repertoire move (`opening_question`); on a card being recalled the move stays hidden and a message naming it is refused; an *Ask the coach* box beside the walk and the card; the scripted fallback when the coach cannot answer | Engine: the walked position asked about, the answer beside the walk; on a card being recalled, naming the move refused; Playwright: asked from the walk, not in the analysis thread; harness: two scenarios |
 
 **Done when**
@@ -318,14 +326,14 @@ S4 is still open, so how human the lowest bots are has not been measured; the pa
 
 | WP | Scope | Tests |
 |---|---|---|
-| 9.1 Lesson format and runner | The template in [CONTENT §8](CONTENT.md#8-lessons); machine assertions; gate V8 (extends J2); skill `author-lesson` (extends J5) | A lesson with a false assertion or deferred vocabulary is quarantined |
-| 9.2 Band 400–700 content (F1) | The thinking routine, hanging pieces, counting, escaping check, mate in one, back-rank mate, double attack and fork, K+Q and K+R mates, stalemate traps, opening principles, Scholar's Mate defence | Every lesson live through the gates |
-| 9.3 Endgame trainer (F2, I8) | Play key endgames against the engine in Silman's order; tablebase verdicts; stalemate and move-count warnings. **Built early at the owner's request (TRACKER D84, D87, D88):** the *Endgames* tab over fixed positions, random starts for the queen, rook and two-rook mates, and the endgame coach (`coach-endgame`, COACH §6.9); still to do here: the I8 warnings before the move, more topics | K+Q and K+R from random starts: a scripted correct line wins, a stalemating line is caught (built so far: every position through its gates against the tablebases; a stalemating move caught with the move that kept the win; a king outside the square caught; random K+Q and K+R starts checked by the tablebases and played to mate by the engine's line; in the browser, a position played, thrown, tried again and mated, and a random start) |
-| 9.4 Model games (F5) | Short games, one sentence per move, optional guess-the-move | Every sentence passes V3 |
-| 9.5 Vision drills (I5, F7) | Coordinates and board-vision drills; "two by two" visualisation, offered from about 800 | Playwright |
-| 9.6 Curriculum engine | The band map, the "move on when" rules from [LEARNING §7](LEARNING.md#7-curriculum-from-500-upward-moved-on-by-skill-not-rating), suggestions from evidence only | Fixture profiles give the expected suggestion |
-| 9.7 `coach-lesson` | Agent and `lesson` playbook | 10+ harness scenarios |
-| 9.8 Band 700–1000 content | The next band's lessons | As 9.2 |
+| 9.1 Lesson format and runner | The template in [CONTENT §8](CONTENT.md#8-lessons); machine assertions; gate V8 (extends J2); skill `author-lesson` (extends J5) | A lesson with a false assertion or deferred vocabulary is quarantined  **Built 2026-12-22** (`core/lesson.ts`, `server/lesson-pack.ts`, `server/lessons.ts`, `web/src/Lessons.tsx`, `tools/lesson.ts`; `lessons.engine.test.ts`) |
+| 9.2 Band 400–700 content (F1) | The thinking routine, hanging pieces, counting, escaping check, mate in one, back-rank mate, double attack and fork, K+Q and K+R mates, stalemate traps, opening principles, Scholar's Mate defence | Every lesson live through the gates  **Built 2026-12-22:** 13 lessons, all through the gates |
+| 9.3 Endgame trainer (F2, I8) | Play key endgames against the engine in Silman's order; tablebase verdicts; stalemate and move-count warnings. **Built early at the owner's request (TRACKER D84, D87, D88):** the *Endgames* tab over fixed positions, random starts for the queen, rook and two-rook mates, and the endgame coach (`coach-endgame`, COACH §6.9); still to do here: the I8 warnings before the move, more topics | K+Q and K+R from random starts: a scripted correct line wins, a stalemating line is caught (built so far: every position through its gates against the tablebases; a stalemating move caught with the move that kept the win; a king outside the square caught; random K+Q and K+R starts checked by the tablebases and played to mate by the engine's line; in the browser, a position played, thrown, tried again and mated, and a random start)  **The I8 part built 2026-12-22 (D132):** a drawing move held back once with a question, a word when the moves run short, and the tablebase lookup beside the analysis board. More topics: still open, wanted only if the owner asks |
+| 9.4 Model games (F5) | Short games, one sentence per move, optional guess-the-move | Every sentence passes V3  **Built 2026-12-22:** four games |
+| 9.5 Vision drills (I5, F7) | Coordinates and board-vision drills; "two by two" visualisation, offered from about 800 | Playwright  **Built 2026-12-22** (`core/vision.ts`, `web/src/Vision.tsx`): six drills |
+| 9.6 Curriculum engine | The band map, the "move on when" rules from [LEARNING §7](LEARNING.md#7-curriculum-from-500-upward-moved-on-by-skill-not-rating), suggestions from evidence only | Fixture profiles give the expected suggestion  **Built 2026-12-22** (`core/curriculum.ts`) |
+| 9.7 `coach-lesson` | Agent and `lesson` playbook | 10+ harness scenarios  **Built 2026-12-22:** 14 scenarios, 14 of 14 on Sonnet |
+| 9.8 Band 700–1000 content | The next band's lessons | As 9.2  **Built 2026-12-22:** 10 lessons |
 
 **Done when**
 
@@ -351,7 +359,7 @@ S4 is still open, so how human the lowest bots are has not been measured; the pa
 | 10.3 ChessBase route (E2, J9) | The documented export-to-PGN steps; try the open converter on a real file when one exists | A converted file imports |
 | 10.4 Study and quiz (E4, E5, E6) | Chapter study on the board; find-the-move quiz; completion per chapter; agent `coach-course` and playbook `course-chapter` | Harness scenarios, including "quotes only the current item" |
 | 10.5 Level check (E7) | Tag chapters above the owner's band; suggest an order | Fixture |
-| 10.6 Copyright guard | The pre-commit check and a test that nothing under `data/courses/` can be served or committed | The test fails if the guard is removed |
+| 10.6 Copyright guard | The pre-commit check and a test that nothing under `data/courses/` can be served or committed; a course's board sets `mode: course`, so it cannot be saved as a picture or put in a video (`pictureAllowed`, D113) | The test fails if the guard is removed |
 
 **Done when**
 
@@ -371,12 +379,12 @@ S4 is still open, so how human the lowest bots are has not been measured; the pa
 
 | WP | Scope | Tests |
 |---|---|---|
-| 11.1 Planner (F3) | From due cards, unreviewed games, the weakest habit and motif, band lessons, the time available and the play / study split: 2–3 session options | Fixture states give sensible, different options |
-| 11.2 Guided session (F8) | The session runner; hand-overs between modes; agent `coach-host` and playbook `session-host`; notes for next time | Harness scenarios; Playwright through a short session |
-| 11.3 Progress panel (G9) | Process measures first, rating second; forecasts as ranges | Fixture histories |
-| 11.4 Guardrails (G8, G4) | The tilt guardrail on sync (two or more losses → suggest a break or a review); forgiving streaks tied to real work | Fixtures |
-| 11.5 Self-experiment log (G10) | Setting changes beside results over time | A change shows with its date |
-| 11.6 Settings (K2, K3, K4, K5, K6) | Presets; grouped pages for coach style, display, training mix and guardrails | Applying a preset changes exactly its keys |
+| 11.1 Planner (F3) | From due cards, unreviewed games, the weakest habit and motif, band lessons, the time available and the play / study split: 2–3 session options | Fixture states give sensible, different options  **Built 2026-12-22** (`core/plan.ts`; `plan.test.ts`; D133) |
+| 11.2 Guided session (F8) | The session runner; hand-overs between modes; agent `coach-host` and playbook `session-host`; notes for next time | Harness scenarios; Playwright through a short session  **Built 2026-12-22** (`server/today.ts`, `App.openStep`, `web/src/Today.tsx`; `today.test.ts`, `today.engine.test.ts`, the page test; 12 scenarios; D134) |
+| 11.3 Progress panel (G9) | Process measures first, rating second; forecasts as ranges | Fixture histories  **Built 2026-12-22** (`core/progress.ts`; D135) |
+| 11.4 Guardrails (G8, G4) | The tilt guardrail on sync (two or more losses → suggest a break or a review); forgiving streaks tied to real work | Fixtures  **Built 2026-12-22** (`core/habits.ts`; `habits.test.ts`; D135) |
+| 11.5 Self-experiment log (G10) | Setting changes beside results over time | A change shows with its date  **Built 2026-12-22** (`experiments` in `core/progress.ts`) |
+| 11.6 Settings (K2, K3, K4, K5, K6) | Presets; grouped pages for coach style, display, training mix and guardrails | Applying a preset changes exactly its keys  **Built 2026-12-22** (the group *Study*, and a preset put back: `Settings.undoPreset`; D136) |
 
 **Done when**
 
@@ -391,13 +399,14 @@ S4 is still open, so how human the lowest bots are has not been measured; the pa
 
 **Goal:** close the gaps against the parity map in [FEATURES §4](FEATURES.md#4-feature-catalogue).
 
-**Features:** I11
+**Features:** I11, I21
 
 | WP | Scope |
 |---|---|
 | 12.1 Phone (I11) | A layout that works on a phone on the home network; opt-in network access with a pairing code (Q7) |
-| 12.2 Backup | Export and restore of the database and settings |
+| 12.2 Backup | Export and restore of the database and settings. **Built 2026-12-22** (`server/backup.ts`, `web/src/Backups.tsx`; `backup.test.ts`; D137) |
 | 12.3 Leftovers | Anything in the parity map not yet `done`; speed and polish |
+| 12.4 Video of a game (I21) | Frames drawn from the stored review (no new engine work when there is one), encoded on this computer with Mediabunny (MPL-2.0); every move or the highlights; a range of moves; music on or off. Finished games only, no course material |
 
 **Done when** every row of the parity map is `done` or `parked` with a reason, and a backup restores
 onto a clean copy.

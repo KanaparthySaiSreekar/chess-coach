@@ -134,12 +134,13 @@ small model carries only what the mode needs.
 | `coach-analysis` | `explain-position` | Haiku | Phase 4 |
 | `coach-review` | `review-game` | Haiku (planned as Sonnet; changed on measurement, TRACKER D58) | Phase 5 (built 2026-11-15: started by the app when a replay starts; the model is the setting `coach.model.review`) |
 | `coach-drill` | `drill-session` | Haiku | Phase 6 (built 2026-11-15: the coach that is on becomes it on the *Puzzles* tab; the model is the setting `coach.model.drill`) |
-| `coach-spar` | `spar-commentary` | Haiku | Phase 7 (built 2026-11-15: the coach that is on becomes it on the *Play a bot* tab; the model is the setting `coach.model.spar`) |
+| `coach-spar` | `spar-commentary` | Haiku | Phase 7 (built 2026-11-15: the coach that is on becomes it on the *Play* tab; the model is the setting `coach.model.spar`) |
+| `coach-play` | `play-coach` | Haiku | Phase 7 (built 2026-12-02, F10: the coach of a game against the coach; the model is the setting `coach.model.play`) |
 | `coach-opening` | `opening-drill` | Haiku | Phase 8 (built 2026-11-15: the coach that is on becomes it on the Openings tab (its Practice; D85); the model is the setting `coach.model.opening`) |
 | `coach-endgame` | `endgame-coaching` | Haiku | Phase 9's 9.3, built early (2026-11-15, TRACKER D88): the coach that is on becomes it on the *Endgames* tab; the model is the setting `coach.model.endgame` |
-| `coach-lesson` | `lesson` | Sonnet | Phase 9 |
+| `coach-lesson` | `lesson` | Sonnet | Phase 9 (built 2026-12-22: the coach that is on becomes it on the *Lessons* tab; the model is the setting `coach.model.lesson`) |
 | `coach-course` | `course-chapter` | Sonnet | Phase 10 |
-| `coach-host` | `session-host` | Haiku | Phase 11 |
+| `coach-host` | `session-host` | Haiku | Phase 11 (built 2026-12-22: the coach that is on becomes it on the *Today* tab; the model is the setting `coach.model.host`) |
 
 The model per mode is a setting (A14). The supervisor passes it on the command line.
 
@@ -228,7 +229,9 @@ First question by skipped step:
 *As built (WP 6.11, TRACKER D69).* Woken in the puzzle player, never during a speed run. Events
 `drill_miss`, `drill_ask` (*Ask the coach*: question, then nudge; it counts as a hint),
 `drill_done`, `drill_example`, `drill_end`. Its tools are the talking ones; `get_state`,
-`get_facts` and `check_move` answer about the puzzle board. The worked example is the player's own
+`get_facts` and `check_move` answer about the puzzle board (on the safety check, "what's the threat?" and
+won games, about that board; `check_move` judges nothing while one is open, D120). An answer about the
+last puzzle is dropped once the next one is up. The worked example is the player's own
 (6.9): the coach explains it rather than playing a line. Enforced in code while the owner solves: no
 move of the solution, no `answer`, and the idea's name only where the player's guidance names it. A
 puzzle's ideas come as facts the coach cites. `mastery_hint` is not written: mastery is counted from
@@ -261,6 +264,27 @@ counted as help), `spar_end`. Its tools are the talking ones; during a game a me
 the owner could play, or an `answer`, is refused in code. The finished game goes into *My games* and is
 reviewed there.
 
+### 6.4b `play-coach` (the coach as the opponent, F10)
+
+| | |
+|---|---|
+| **For** | A game against the coach on the *Play* tab (WP 7.9, TRACKER D111) |
+| **Wakes on** | The start, each of the owner's turns (`play.coachTalks`), a blunder, any question or help button, the end |
+| **Steps** | Start: a hello and one thing to practise. Each turn: one short point (what the owner's move did, or a question about the coach's last move). Help: a question, then a nudge, then the engine's move and its reason, which the app draws. End: thanks, and the review |
+| **May not** | Choose, promise or explain away its own moves (Maia plays them); name a move of the owner's before the ladder reaches it, except one they have played or named themselves; judge a move with no fact |
+| **Writes** | Nothing during play. A full game goes into *My games*; one played on from a position does not |
+
+*As built.* Agent `coach-play`. Same events as the sparring coach (`spar_start`, `spar_turn`,
+`spar_blunder`, `spar_ask`, `spar_end`), with more in them: `youAreTheOpponent`, the owner's last move
+with the engine's verdict (`ownersLastMove`), and `giveNow` for help. "My" names the coach's own pieces,
+and the validator checks it. `check_move` works only for a move the owner named. `play.coachAnswers` =
+`never` stops the ladder at the nudge. A serious mistake gets one question (the one with the offer to take
+it back), not two. Questions about one position wait their turn; a move drops the old ones. With the coach
+off, the checked facts answer. The fair-play guard covers every position of the game.
+
+"Play me" in the analysis chat (`asksToPlay` in `director.ts`) is answered by the app, not the model: it
+offers the game with the sides as buttons. The analysis coach says it plays no moves there.
+
 ### 6.5 `opening-drill`
 
 | | |
@@ -280,6 +304,10 @@ recalls it (`check_move` refuses it then). Trap cards (WP 8.9): once the move is
 the trap's name and `theMoveTheyHopeFor` (the engine's verdict on it); the why check on a trap to
 avoid asks what they were hoping for.
 
+**Whole lines (D14, WP 8.20, TRACKER D110).** Since 2026-12-02 Practice plays whole lines, and a new move
+is asked like any other (`openings.newMoves` = `show` brings back showing it first). The coach's part is
+unchanged: a miss wakes it once the move has been shown, and while a move is being asked it never names it.
+
 **Asked any time (D12, WP 8.17, TRACKER D98).** The owner can type a question beside the board on
 both views of the Openings tab: the *Repertoire* walk (the page tells the server where they have
 walked: `{ type: 'opening', action: 'walk' }`) and the *Practice* card. It wakes `coach-opening` with
@@ -296,10 +324,15 @@ With the coach off, the box says so and offers *Start coach*.
 
 | | |
 |---|---|
-| **For** | Lessons (F1), model games (F5), mini-games (F6). Endgame practice (F2) has a coach of its own (§6.9) |
-| **Steps** | The lesson's own steps: **worked example** (`play_line`, one sentence per move) → **matching problem** (the ladder) → **single-theme set** → **mixed set** with labels hidden |
-| **May not** | Change the lesson's facts; skip the worked example for a new motif |
-| **Writes** | Step results; a takeaway at the end |
+| **For** | Lessons (F1) and model games (F5). Endgame practice (F2) has a coach of its own (§6.9), and mini-games the sparring coach |
+| **Woken by** | A question typed under the board (`lesson_question`) and the end of a lesson or a game (`lesson_done`). The lesson's own words, checked beforehand, do the teaching: the coach is silent while the owner walks through it |
+| **Steps** | Watching: the reason from that position's facts, one to three sentences. Looking for a move: a question or a nudge, never the move. Over: what the move did and why, or what was wrong with the owner's. At the end: one takeaway |
+| **May not** | Name the move looked for, or a mixed set's idea, while the problem is open (code refuses it: `hidden`); change the lesson's facts |
+| **Writes** | Nothing: the steps and results are the app's |
+
+**As built (WP 9.7, D131):** the app runs the steps, so the planned `play_line` is not needed. Tools:
+`get_state`, `get_facts`, `check_move`, `say`, `owner_profile`. There is no ask box during a
+board-vision round: a round takes a minute or two and the answer is the rule itself.
 
 ### 6.7 `course-chapter`
 
@@ -315,9 +348,14 @@ With the coach off, the box says so and offers *Start coach*.
 | | |
 |---|---|
 | **For** | Guided sessions (F8) and the daily plan (F3) |
-| **Steps** | Greet with one line from the last session's notes → offer 2–3 session options from the plan → between steps, one bridging sentence → at the end, 1–3 takeaways and a note for next time |
-| **May not** | Push another game after losses when the tilt guardrail is on (suggest a break or a review) |
-| **Writes** | Session notes (G6) |
+| **Woken by** | The owner coming to the *Today* tab for the first time that day (`session_hello`, off with `study.greet`), a question typed there (`session_question`), the end of a session (`session_done`) |
+| **Steps** | Coming in: the owner's own note from last time, and what comes first today with its reason. A question: from the plan and the numbers in the event only. The end: what was done, and one thing to take along |
+| **May not** | Push another game after losses (a break or a look at the lost game instead); make a plan of its own; promise a rating or a date; speak of a position: there is no board on this tab |
+| **Writes** | Nothing: the plan, the counts and the owner's note (G6) are the app's |
+
+**As built (WP 11.2, D134):** the bridging sentence between two steps is the app's own (each step's reason,
+in the bar above every tab), not the host's: each tab has its own coach, and bringing the host back for one
+sentence would restart the coach twice at every hand-over. Tools: `get_state`, `say`, `owner_profile`.
 
 ### 6.9 `endgame-coaching`
 
@@ -373,8 +411,10 @@ through the gates in [CONTENT.md](CONTENT.md).
 **As built (WP 8.6, TRACKER D77):** `author-repertoire` and `validate-content` are in
 `.claude/skills/`. The first works from `node tools/author.ts sheet <id>`: every position of the
 owner's once, with the facts the words may state; `apply` keeps the words and runs the repertoire's
-gates again, V3 checking each sentence like a live message. `author-lesson` and `import-course-pdf`
-come with Phases 9 and 10.
+gates again, V3 checking each sentence like a live message. `author-lesson` came with
+Phase 9 (2026-12-22): it writes into `content/lessons.json` and `content/model-games.json` from the
+facts `node tools/lesson.ts facts` prints, and `node tools/lesson.ts check` runs the gates.
+`import-course-pdf` comes with Phase 10.
 
 ## 9. Testing the playbooks
 
@@ -482,10 +522,27 @@ game went 1...a5 instead of 1...d5 and 2.Qg4 hung nothing. The script now answer
 position on the bot's turn (`tools/coach-harness.ts`); the real Maia has no script, so the app was never
 affected.
 
+**The coach as the opponent (2026-12-02, WP 7.9, Haiku 5.5, about $0.03):** ten scenarios (`--agent coach-play`:
+games against the coach, with the buttons as step `help` and the chat as step `ask`): 10 of 10, hard rules
+10/10, first-try validity 32/35 = 91%, median 21.9 s. The opening coach was run again after Practice changed:
+14 of 14, 11/12 = 92%. The harness sets single positions and "show me first" for it, as its scenarios were written for.
+
 The first full run on Haiku scored 74% first-try validity. Reading the refused messages showed that
 most were true and had been bounced for form (a move without its braces) or by a rule that read a
 negation as a claim; those were fixed in the validator, each with a test (TRACKER D52). What is
 still refused is what should be: a claim with no fact cited for it.
+
+**The lesson coach** (`--agent coach-lesson`, WP 9.7: a lesson or a model game put live by the harness, steps
+`lesson` next / back / hint / show, `lstep`, `lmove`), fourteen scenarios, 2026-12-22 on Sonnet: 14 of 14
+passed, hard rules 14 of 14, 13 of 14 messages valid at the first try (93%).
+
+**The host of the *Today* tab** (`--agent coach-host`, WP 11.2: made-up weeks put into the harness's own database, steps
+`today` hello / start / answer / stop, and `ask`), twelve scenarios, 2026-12-22 on Haiku: 12 of 12 passed, hard rules 12 of
+12, 12 of 13 messages valid at the first try (92%), about $0.01. The first run was 11 of 12 at 80%: the one failure was a
+check that took "whether you are improving" for a promise; two messages were refused for the word "here" (read as a
+place on the board) and one for naming a fork puzzle in a `summary`. The playbook now says "on this tab", and the host
+always speaks in the kind `general`. The event words its numbers so that they may be said ("8 in every 10 games", not
+0.8: rule R4).
 
 ## 10. Models, cost and sessions
 

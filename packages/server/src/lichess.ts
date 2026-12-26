@@ -42,6 +42,26 @@ export function normaliseCloud(fen: string, raw: { depth?: number; knodes?: numb
   return lines.length ? { depth: Number(raw.depth ?? 0), knodes: Number(raw.knodes ?? 0), lines } : null;
 }
 
+/** Lichess's numbers are stretched onto this engine's only when both are clear, agree on who is better, and differ by no more than the scales do. */
+const SCALE_FROM = 100;
+const SCALE_MOST = 2.2;
+
+/**
+ * Lichess's cloud keeps scores from older Stockfish versions, and the scales part company as a game
+ * gets one-sided: a knight down is about -4 there and -7.5 on this computer (measured on 121 stored
+ * answers: the same up to a pawn, 1.25 times at two pawns, 1.7 times past four). A verdict sets one
+ * move's score against another's, so both must be on one scale: `ours` is this computer's score for
+ * Lichess's first move, and all of Lichess's lines are stretched by the same factor.
+ */
+export function onOurScale(lines: EngineLine[], ours: EngineLine['score'] | undefined): EngineLine[] {
+  const theirs = lines[0]?.score.cp;
+  const own = ours?.cp;
+  if (theirs === undefined || own === undefined || Math.abs(theirs) < SCALE_FROM || Math.abs(own) < SCALE_FROM) return lines;
+  const factor = own / theirs;
+  if (factor < 1 / SCALE_MOST || factor > SCALE_MOST) return lines;
+  return lines.map((l) => (l.score.cp === undefined ? l : { ...l, score: { cp: Math.round(l.score.cp * factor) } }));
+}
+
 export class LichessCloud implements CloudSource {
   private chain: Promise<unknown> = Promise.resolve();
   private pausedUntil = 0;

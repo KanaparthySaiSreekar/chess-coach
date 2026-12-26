@@ -137,6 +137,7 @@ export class ThreatTrainer {
     this.view = {
       status: 'naming',
       id: item.id,
+      since: this.startedAt,
       fen: passPosition(body.fen)!,
       lastMove: body.lastMove ? [body.lastMove.from, body.lastMove.to] : undefined,
       you: parsePosition(body.fen)!.turn,

@@ -87,6 +87,13 @@ describe('the shared board', () => {
     const live = session.load('[Event "Daily"]\n[Result "*"]\n\n1. e4 e5 2. Nf3 *');
     expect(live.ok).toBe(false);
     if (!live.ok) expect(live.reason).toMatch(/still in progress/);
+    for (const named of ['[Result "*"]\n\n1. d4 d5 *', '[White "me"]\n[Result "*"]\n\n1. e4 *', '[Site "https://lichess.org/AbCdEfGh"]\n[Result "*"]\n\n1. e4 *', '[StudyName "S"]\n[White "me"]\n[Black "you"]\n[Result "*"]\n\n1. e4 *', '[Result "*"]\n\n1. e4 { [White "?"] [Black "?"] } e5 *', '[Result "*"]\n\n1. e4 *\n\n[White "?"]\n[Black "?"]\n\n1. d4 *']) expect(session.load(named).ok).toBe(false);
+    // a board saved as PGN and a study chapter say "*" too: they are nobody's game, and they open again (D119)
+    expect(session.load('1. e4 e5 2. Nf3').ok).toBe(true);
+    const saved = session.pgn();
+    expect(saved).toContain('[Result "*"]');
+    expect(session.load(saved).ok).toBe(true);
+    expect(session.load('[Event "Endgames: Opposition"]\n[Site "https://lichess.org/study/AbCdEfGh/IjKlMnOp"]\n[Result "*"]\n[StudyName "Endgames"]\n\n1. e4 *').ok).toBe(true);
     db.close();
   });
 

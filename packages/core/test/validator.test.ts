@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { START_FEN, compileLadder, lineTitleProblems, playLine, splitSentences, validateSay, type ConceptLadderFile, type Fact, type FactPacket, type ValidatorContext } from '../src/index.ts';
+import { START_FEN, asOpponent, compileLadder, lineTitleProblems, playLine, splitSentences, validateSay, type ConceptLadderFile, type Fact, type FactPacket, type ValidatorContext } from '../src/index.ts';
 import { MESSAGES } from './fixtures/s2/messages.ts';
 import { POSITIONS } from './fixtures/s2/positions.ts';
 
@@ -14,6 +14,14 @@ const fact = (id: string) => facts.get(id);
 
 // the concept ladder is content: the same file the app reads
 const ladder = compileLadder(JSON.parse(readFileSync(path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..', 'content', 'concept-ladder.json'), 'utf8')) as ConceptLadderFile);
+
+describe('the coach that plays the owner speaks of its own side as "I" and "my" (F10)', () => {
+  it('turns round what was copied from the facts, and leaves the rest alone', () => {
+    expect(asOpponent('Look at your knight on f3. Their pawn on e4 attacks it, and if it stays there they take it for a pawn.')).toBe('Look at your knight on f3. My pawn on e4 attacks it, and if it stays there I take it for a pawn.');
+    expect(asOpponent('What does their last move threaten? They can take on f7.')).toBe('What does my last move threaten? I can take on f7.');
+    expect(asOpponent('Your knights are well placed: they guard each other and their squares.')).toBe('Your knights are well placed: they guard each other and their squares.');
+  });
+});
 
 // The spike S2 set (TRACKER, Phase 2), kept as a regression test (PLAN WP 4.4): 20 true coach
 // messages and 20 with one planted error, on eight real positions with real engine facts.
@@ -59,6 +67,14 @@ describe('the rules one by one', () => {
     expect(rules('Look at {sq:j9}.')).toContain('R2');
     expect(rules('What about {m:d3}?')).toEqual([]);
     expect(rules('Look at {pc:Bc4} and {sq:f7}.')).toEqual([]);
+  });
+
+  it('R2: "my" is the owner\'s side, unless the coach is playing the other one (F10)', () => {
+    expect(rules('My bishop on {sq:c4} looks at {sq:f7}.')).toEqual([]);
+    expect(rules('My bishop on {sq:c5} looks at {sq:f2}.')).toContain('R2');
+    expect(rules('My bishop on {sq:c5} looks at {sq:f2}.', { my: 'black' })).toEqual([]);
+    expect(rules('My bishop on {sq:c4} looks at {sq:f7}.', { my: 'black' })).toContain('R2');
+    expect(rules('Your bishop on {sq:c4} looks at {sq:f7}.', { my: 'black' })).toEqual([]);
   });
 
   it('R2: a relation between two pieces is checked by geometry', () => {

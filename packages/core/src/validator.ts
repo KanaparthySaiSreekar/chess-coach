@@ -26,6 +26,8 @@ export type ValidatorContext = {
   /** other positions the owner has in front of them (their own board while a demo is showing): a token may be true there instead */
   alsoFens?: string[];
   you: Color;
+  /** whose pieces "my" names: the owner's, unless the coach is playing the other side (F10) */
+  my?: Color;
   /** look up any fact the coach may cite (recent packets, check_move results, shown lines) */
   fact: (id: string) => Fact | undefined;
   budgetSentences: number;
@@ -199,6 +201,18 @@ function factMotifs(fact: Fact): Motif[] {
 
 /** The same move, however it was typed: "Qh7", "Qh7?", "qh7+". */
 const sameMoveText = (a: unknown, b: string) => typeof a === 'string' && a.replace(/[+#!?\s]/g, '').toLowerCase() === b.replace(/[+#!?\s]/g, '').toLowerCase();
+
+const OWN_THINGS = 'pawns?|knights?|bishops?|rooks?|queens?|kings?|pieces?|threats?|moves?|checks?|captures?|plans?|attacks?|side|army|last|next|best|only|other';
+/**
+ * The coach that plays the owner (F10) is "I" and "my". The facts call the opponent "they" and "their", and a small
+ * model sometimes copies that: "their pawn attacks it, and they take it" becomes "my pawn attacks it, and I take it".
+ */
+export function asOpponent(text: string): string {
+  const cap = (was: string, word: string) => (/^[A-Z]/.test(was) ? word[0]!.toUpperCase() + word.slice(1) : word);
+  return text
+    .replace(new RegExp(`\\b(their)(?=\\s+(?:${OWN_THINGS})\\b)`, 'gi'), (w: string) => cap(w, 'my'))
+    .replace(/\bthey(?=\s+(?:(?:can|could|will|would|may|might|then|just|already)\s+)?(?:take|takes|took|win|capture|captured|threaten|threatened|play|played|attack|check|want|castle|castled)\b)/gi, 'I');
+}
 
 /**
  * A move written bare is made a token when the board can check it: it is a legal move on a board
@@ -495,7 +509,7 @@ export function validateSay(msg: { kind: SayKind; text: string; claims?: string[
     const [, ownerWord, roleWord, , , square] = m;
     const role = ROLE_WORDS[roleWord!.toLowerCase()]!;
     const w = ownerWord?.toLowerCase().replace("'", '');
-    const said: Color | null = w === 'your' || w === 'my' ? ctx.you : w === 'their' ? (ctx.you === 'white' ? 'black' : 'white') : w === 'whites' ? 'white' : w === 'blacks' ? 'black' : null;
+    const said: Color | null = w === 'your' ? ctx.you : w === 'my' ? (ctx.my ?? ctx.you) : w === 'their' ? (ctx.you === 'white' ? 'black' : 'white') : w === 'whites' ? 'white' : w === 'blacks' ? 'black' : null;
     const sqn = parseSquare(square!)!;
     // true on any board in front of the owner is enough
     if (boards.some((b) => { const x = b.board.get(sqn); return !!x && x.role === role && (!said || x.color === said); })) continue;

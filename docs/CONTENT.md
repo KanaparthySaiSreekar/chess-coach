@@ -56,6 +56,8 @@ checked by the gates before it is used.
 |---|---|---|---|
 | A book repertoire's moves past the outline | The Lichess masters' database: every move, both sides, in at least 25 games; the count is kept with the move | Which of the masters' moves is chosen: the most played that Stockfish passes (V2, V7) | The move's labels: *Masters' choice* and *N master games* |
 | A book repertoire's outline moves | The owner's choice (the Réti: the owner's chapter list, from a course's headings, moves only) | Black's outline (2026-11-17): drawn up by **Claude** from the owner's choices (the King's Indian, the Accelerated Dragon, the King's Indian setup elsewhere), `listBy: "claude"`; every move in it checked against the masters' games | *Your outline* on the move; *Where it comes from* says whose chapter list it is |
+| Picked lines (D15, 2026-12-09) | The chapter lists of two courses the owner pasted (headings only); every move in the masters' games or, where they hardly played, the strong players' (2000+, rapid and classical); the public Lichess studies that play a line are named in its `source` | Which lines: picked by **Claude** for each chapter (`linesBy: "claude"`), never the course's own lines | *Picked line* on the move; *Where it comes from* says who picked them |
+| A move the masters hardly played (D124) | The games of Lichess players rated 2000 and up (rapid and classical), in an outline that asks for the second book; the count is kept with the move | Which is chosen: the masters' first, then the strong players' most played that Stockfish passes | *Strong players' choice* and *N games of 2000+ players* |
 | The opponent's replies | The masters' database (the book rule) and the Lichess explorer at the owner's level | Which are prepared: the reply rule (`repliesToPrepare`), code | The replies' table: master games and the owner's level; *your outline* / *your level* where that is why |
 | Chapters | The outline's chapters | A chapter the book added (a move order the outline does not name): named by code from its moves and the Lichess openings list | *added by the book* in the chapter list |
 | A move's why and the opponent's idea | Never from a course or a book | The app's own reasons (`moveReasons`, code) phrased by code (`facts`), or written by **Claude** from the same checked facts (`claude`), or the owner's (`owner`); every sentence through V3 | A line under the words: *Phrased by the app from the engine's checked facts* / *Written by Claude …* / *Your own words* |
@@ -348,6 +350,27 @@ owner's level reply is asked at every opponent position, however rarely the path
 order of moves may reach it often (TRACKER D114). Built again, the repertoire keeps
 its id, words and drill history; lines no longer built are removed and logged.
 
+**Picked lines and the second book (D15; WP 8.21, TRACKER D124, D125).** A chapter may hold `lines`:
+whole lines from the start, picked by hand, each as its moves or `{ "moves": …, "source": … }` with where it
+was checked. Their moves are the outline's (mine played, theirs prepared, never cut by the budget); a picked
+line must begin with its chapter's moves (when the chapter has them), end on a move of mine, and agree with
+every other line on my move in a position; a chapter of picked lines only needs no `moves`, and then only its
+lines bring lines into it. A line of the repertoire belongs to the deepest place it passes, a chapter's position
+or a picked line's end (at the same depth, the picked line). A line that passes neither but leaves a picked line
+of a chapter with no `moves` after one of the opponent's moves goes in that chapter (the picked line it follows
+furthest; as far, the chapter with more of them), not in a chapter of its own (D128). Because the picked lines
+are never cut, a repertoire with many of them can end above its `budget`: every common reply along them is
+answered. `linesBy` says who picked them (D13). An outline may
+set `"secondBook": true`: a move the masters played in fewer than `bookMinGames` games is book when Lichess
+players rated `repertoire.strongFrom` (2000) and up played it in as many rapid and classical games, and at a
+position the masters played in fewer than that, the replies are the strong players' (same rule, their shares).
+The strong players' games are asked only there, so an outline the masters cover asks nothing more. V4 accepts
+either book and names both counts when a move fails; each line keeps the strong players' count for the moves
+they ground (`RepLine.strong`), and the page says which database grounds each move (*N games of 2000+
+players*, *Strong players' choice*). `"budget"` sets the most lines for that outline.
+`tools/line-probe.ts` shows the tables (`table`, `--strong`, `--level`, `--refs <folder of reference PGNs>`)
+and checks a file of lines move by move (`lines`) while they are picked.
+
 **The words (WP 8.6, TRACKER D77):** the why of each of my moves and the opponent's idea are kept per
 position (`rep_positions`), written from the facts with the `author-repertoire` skill
 (`tools/author.ts`), and checked sentence by sentence by V3. Words phrased word for word from the facts
@@ -361,6 +384,14 @@ lines (`core/opening.ts`), one per repertoire and position, down to the owner's 
 (TRACKER D94): each card knows its chapters and its place in the teaching order; new cards come in that
 order, `openings.newPerDay` (10) a day; the drill can be kept to one repertoire or chapter.
 
+**Whole lines (D14, WP 8.20, TRACKER D110):** Practice plays a live line from its first move to the owner's
+last move inside their depth (`drillLines`). A line that is only the start of a longer one is left out. Each
+of the owner's moves still belongs to its one card, so the schedule is the same in both ways of practising:
+a miss, a slip, a new move and a move that is due are graded; a right answer before its day changes nothing.
+The next line (`pickLine`) is the one with the most moves due, then a new one within `openings.newPerDay`,
+then the one played longest ago. A line played with every move right is *learned* (table `opening_lines`,
+migration 16). Only live lines are practised: approving them is the owner's click, on the review screen or in Practice.
+
 **What a drill card holds (D3, D4):** the position, my move, the why, the opponent's idea or threat,
 and the common replies at the owner's level. One card per position, not per line, so a transposition
 is learned once.
@@ -373,37 +404,42 @@ gives the move for next time.
 ## 8. Lessons
 
 Written offline with the `author-lesson` skill, in Yusupov's chapter shape, for the curriculum bands
-in [LEARNING §7](LEARNING.md#7-curriculum-from-500-upward-moved-on-by-skill-not-rating).
+in [LEARNING §7](LEARNING.md#7-curriculum-from-500-upward-moved-on-by-skill-not-rating). **Built
+2026-12-22 (Phase 9, TRACKER D129–D131):** `content/lessons.json` (23 lessons: 13 for 400–700, 10 for
+700–1000) and `content/model-games.json` (four short games), read by `core/lesson.ts`, gated by
+`server/lesson-pack.ts`, run by `server/lessons.ts`.
 
-```yaml
-id: back-rank-mate-1
-band: 400-700
-motif: back_rank
-needs: [mate-in-one]                 # lessons that come first
-steps:
-  - kind: worked_example             # shown, not asked (new motif)
-    fen: 6k1/5ppp/8/8/8/8/8/R3K3 w - - 0 1
-    line: [Ra8#]
-    say: "The king is boxed in by its own pawns, so a check on the back rank is mate."
-    assert:
-      - { after: "Ra8#", is: checkmate }
-  - kind: matching_problem           # same idea, the owner solves it
-    from: { puzzle_theme: backRankMate, rating: [400, 800], count: 1 }
-  - kind: theme_set
-    from: { puzzle_theme: backRankMate, rating: [400, 900], count: 6 }
-  - kind: mixed_set                  # labels hidden
-    from: { puzzle_themes: [backRankMate, mateIn1, hangingPiece], rating: [400, 900], count: 8 }
+```json
+{ "id": "back-rank", "band": "400–700", "title": "The back-rank mate", "about": "…", "motif": "backRankMate",
+  "steps": [
+    { "kind": "worked_example", "fen": "…", "line": ["Rd8#"],
+      "words": ["Their king stands behind three of its own pawns.", "{m:Rd8#} is checkmate."],
+      "assert": [{ "is": "checkmate" }] },
+    { "kind": "matching_problem", "problems": [{ "fen": "…", "solution": ["Rd1#"], "ask": "…", "explanation": "…" }] },
+    { "kind": "theme_set", "from": { "themes": ["backRankMate"], "rating": [400, 800], "count": 5 } },
+    { "kind": "mixed_set", "from": { "themes": ["backRankMate", "fork"], "rating": [400, 800], "count": 5 } } ] }
 ```
 
-*(The position above is an illustration of the format. Like every lesson it counts only once the
-gates have checked it.)*
-
-- Each `assert` is run by machine (gate V2): checkmate, stalemate, wins a named piece, is the only
-  move, is a draw by tablebase.
-- Each `say` goes through the validator against that step's position (V3) and the vocabulary and shape
-  checks (V8).
-- **Model games (F5):** a PGN with one sentence per move; each sentence's claims are checked the same
-  way. **Mini-games (F6):** a start position, a goal, and which side the bot plays.
+- **The words** of a worked example are one for the start and one for each move. A problem is written
+  out in the lesson, or drawn from the Lichess puzzle database by theme and rating (`from`); a step may
+  also send the owner to positions of the *Endgames* tab (`kind: endgame`).
+- **V1:** every move legal, a sentence for every move, the steps in Yusupov's order.
+- **V2:** each `assert` is run by machine: `checkmate`, `stalemate`, `check`, `sound`, `wins` (a named
+  piece), `only_move`, `winning`, `draw`: on the rules where they can say it, on the engine and the
+  tablebases where they cannot. The owner's side may give up at most 4 points of winning chances with a
+  shown move; a move shown *as* a mistake is listed in the example's `wrong`, and the engine must agree
+  that it is one. A written problem goes through the puzzles'
+  own V2 (one good answer, or every good answer accepted; a mate in one accepts any mate); one marked
+  `free` (an opening position with many good moves) accepts any move that keeps the winning chances.
+- **V3:** every sentence is checked against that position's facts like a live message.
+- **V8:** a band, a short text, the vocabulary of the level.
+- **Model games (F5):** one sentence per move, checked the same way; `guess` marks the moves the owner
+  is asked for (the setting `lessons.guessMoves`). Each game's moves come from the published score.
+- **Mini-games (F6):** a start position, a goal, and which side the bot plays (`content/minigames.json`).
+- A lesson's written problems are stored as items of their own (`lesson_problem`) and judged with it:
+  the review screen lists the lesson only, and a yes to it covers them.
+- An entry is gated again only when it, the engine or the budget changes. The whole pack takes a few
+  minutes the first time, and each lesson shows on the tab as soon as it has passed.
 
 ## 9. Courses, books and PDFs
 

@@ -3,7 +3,7 @@
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ROUTINE_PROMPTS, START_FEN, clockLeft, importPgn, legalMoves, mustPosition, movesTo, playLine, type RoutineLevel } from '@chess-coach/core';
 import { legalOnly, sampleMove, type MoveProbability, type MoveSource, type ProbabilityRequest } from '../src/bots/service.ts';
 import { config } from '../src/config.ts';
@@ -345,6 +345,23 @@ describe('the undo offer after a blunder (A8; WP 7.4)', () => {
     if (delay) await sleep(delay);
     return bad.includes(san) ? { blunder: true, what: 'hung your queen', question: QUESTION } : { blunder: false, what: '', question: '' };
   };
+  it('the engine is told of each position it is my turn in, and only with the offer on', async () => {
+    const seen: string[] = [];
+    const settings = new Settings(db);
+    const p = new PlayController({ db, settings, roster: loadRoster(config.rosterFile), source: maia, onChange: () => undefined, noDelay: true, rng: () => 0.3, readyToJudge: (fen) => seen.push(fen) });
+    p.start('maia-600', 'white');
+    expect(seen.map((f) => f.split(' ')[1])).toEqual(['w']);
+    p.move('e2', 'e4');
+    await vi.waitFor(() => expect(p.game.thinking).toBe(false));
+    expect(seen.map((f) => f.split(' ')[1])).toEqual(['w', 'w']);
+    expect(seen[1]).toContain('4P3');
+    settings.set('play.undoOffer', false);
+    p.move('d2', 'd4');
+    await vi.waitFor(() => expect(p.game.thinking).toBe(false));
+    expect(seen).toHaveLength(2);
+    p.stop();
+  });
+
   const make2 = (judgeMove?: ReturnType<typeof judge>, settings = new Settings(db)) =>
     new PlayController({ db, settings, roster: loadRoster(config.rosterFile), source: maia, onChange: () => void changes++, noDelay: true, rng: () => 0.3, judgeMove });
   const plies = (p: PlayController) => movesTo(p.game.tree, p.game.focus).length;
@@ -470,6 +487,157 @@ describe('mini-games (F6; WP 7.6)', () => {
     expect(finished).toEqual([]);
     expect(p.botsView().record).toEqual([]);
     expect(p.startMini('nope')).toEqual({ ok: false, reason: 'There is no such mini-game.' });
+  });
+});
+
+describe('a game against the coach (F10)', () => {
+  const END = '8/8/8/4k3/8/8/4P3/4K3 w - - 0 1';
+
+  it('is a full game: the moves of the human-like bot nearest the rating, called the coach, its clock kept', async () => {
+    const p = make();
+    const starts: string[] = [];
+    p.onSpar = (e) => void starts.push(e.kind);
+    expect(p.coachElo(510)).toBe(600);
+    expect(p.coachElo(1940)).toBe(1900);
+    expect(p.startCoach('white', 510, { base: 600, inc: 5 })).toEqual({ ok: true });
+    expect(p.game).toMatchObject({ status: 'playing', coached: true, you: 'white', bot: { name: 'The coach', elo: 600 }, time: { base: 600, inc: 5 } });
+    // the app greets once the coach is there, so the game does not
+    expect(starts).not.toContain('start');
+    p.move('e2', 'e4');
+    await until(() => movesTo(p.game.tree, p.game.focus).length === 2);
+    expect(maia.seen[0]!.selfElo).toBe(600);
+    p.fresh();
+  });
+
+  it('as Black, the coach moves first', async () => {
+    const p = make();
+    p.startCoach('black', 600);
+    await until(() => movesTo(p.game.tree, p.game.focus).length === 1 && !p.game.thinking);
+    expect(p.sparState()).toMatchObject({ coached: true, you: 'black', yourTurn: true, lastMove: { fenBefore: START_FEN } });
+    p.fresh();
+  });
+
+  it('can go on from a position: no clock, and it does not go into the library', async () => {
+    const p = make();
+    expect(p.startCoach('white', 600, { base: 600, inc: 5 }, END)).toEqual({ ok: true });
+    expect(p.game.time).toBeUndefined();
+    expect(p.sparState()!.fen).toBe(END);
+    p.resign();
+    expect(p.game.status).toBe('over');
+    expect(p.game.libraryId).toBeUndefined();
+    expect(p.startCoach('white', 600, null, 'not a position').ok).toBe(false);
+    // stalemate: nothing to play
+    expect(p.startCoach('white', 600, null, '7k/5Q2/6K1/8/8/8/8/8 b - - 0 1')).toEqual({ ok: false, reason: 'The game is already over in that position.' });
+    p.fresh();
+  });
+
+  it('the help is for the position it was asked in: a move or a takeback clears it', async () => {
+    const p = make();
+    p.startCoach('white', 600);
+    p.noteLevel(3, ['d2', 'd4']);
+    expect(p.game.help).toEqual({ level: 3, arrow: ['d2', 'd4'] });
+    p.move('e2', 'e4');
+    expect(p.game.help).toBeUndefined();
+    await until(() => movesTo(p.game.tree, p.game.focus).length === 2);
+    expect(p.sparState()!.ownerLast).toEqual({ san: 'e4', fenBefore: START_FEN });
+    p.noteLevel(1);
+    p.takeback();
+    expect(p.game.help).toBeUndefined();
+    p.fresh();
+  });
+});
+
+describe('play from here (F11, WP 7.10)', () => {
+  // 1.e4 e5 2.Nf3 Nc6 3.Bc4 Bc5 4.O-O: castling among the moves, Black to move
+  const from = () => ({ rootFen: START_FEN, moves: ['e2e4', 'e7e5', 'g1f3', 'b8c6', 'f1c4', 'f8c5', 'e1g1'] });
+
+  it('keeps the moves that led there, has no clock, and the bot sees the whole history', async () => {
+    const p = make();
+    expect(p.start('maia-600', 'black', { base: 600, inc: 5 }, { from: from() })).toEqual({ ok: true });
+    expect(p.game).toMatchObject({ status: 'playing', you: 'black', from: { ply: 7 } });
+    expect(p.game.time).toBeUndefined();
+    expect(movesTo(p.game.tree, p.game.focus)).toEqual(['e4', 'e5', 'Nf3', 'Nc6', 'Bc4', 'Bc5', 'O-O']);
+    expect(p.move('g8', 'f6')).toEqual({ ok: true });
+    await until(() => movesTo(p.game.tree, p.game.focus).length === 9);
+    expect(maia.seen[0]!.startFen).toBe(START_FEN);
+    expect(maia.seen[0]!.moves).toHaveLength(8);
+    p.fresh();
+  });
+
+  it('the bot moves first when it is its turn', async () => {
+    const p = make();
+    p.start('maia-600', 'white', null, { from: from() });
+    await until(() => movesTo(p.game.tree, p.game.focus).length === 8 && !p.game.thinking);
+    // its move is the first of this game: nothing of the owner's to take back
+    expect(p.takeback()).toBe(false);
+    expect(p.sparState()).toMatchObject({ ownerMoveNo: 1, lastMove: { san: p.game.tree.nodes[p.game.focus]!.san } });
+    expect(p.sparState()!.ownerLast).toBeUndefined();
+    p.fresh();
+  });
+
+  it('a takeback stops at the position it began from', async () => {
+    const p = make();
+    p.start('maia-600', 'black', null, { from: from() });
+    // the last move on the board was made before this game: not the bot's
+    expect(p.sparState()).toMatchObject({ from: { ply: 7 } });
+    expect(p.sparState()!.lastMove).toBeUndefined();
+    expect(p.sparState()!.ownerLast).toBeUndefined();
+    expect(p.takeback()).toBe(false);
+    p.move('g8', 'f6');
+    await until(() => movesTo(p.game.tree, p.game.focus).length === 9 && !p.game.thinking);
+    expect(p.takeback()).toBe(true);
+    expect(movesTo(p.game.tree, p.game.focus)).toHaveLength(7);
+    expect(p.takeback()).toBe(false);
+    p.fresh();
+  });
+
+  it('is not in the library, the recent games or the suggestion; its PGN has the earlier moves', () => {
+    const finished: string[] = [];
+    const p = new PlayController({ db, settings: new Settings(db), roster: loadRoster(config.rosterFile), source: maia, onChange: () => {}, noDelay: true, rng: () => 0.3, onFinished: (pgn) => finished.push(pgn) });
+    const suggested = p.botsView().suggested;
+    for (let i = 0; i < 4; i++) {
+      p.start('maia-900', 'black', null, { from: from() });
+      p.resign();
+    }
+    expect(finished).toEqual([]);
+    expect(p.botsView().record).toEqual([]);
+    expect(p.botsView().suggested).toBe(suggested);
+    expect(importPgn(p.pgn()).ok).toBe(true);
+    expect(p.pgn()).toMatch(/played on from a position/);
+    expect(p.pgn()).toMatch(/4\. O-O/);
+  });
+
+  it('can be tried again from the same place, after a restart too', () => {
+    const p = make();
+    p.start('maia-600', 'black', null, { from: from() });
+    p.move('g8', 'f6');
+    p.resign();
+    expect(p.startedFrom()).toEqual(from());
+    expect(p.startFens()).toHaveLength(8);
+    const again = make();
+    expect(again.startedFrom()).toEqual(from());
+    expect(again.start('maia-600', 'black', null, { from: again.startedFrom()! })).toEqual({ ok: true });
+    expect(movesTo(again.game.tree, again.game.focus)).toHaveLength(7);
+    again.fresh();
+    expect(again.startedFrom()).toBeNull();
+  });
+
+  it('refuses a finished position and moves that are not legal; the starting position is an ordinary game', () => {
+    const p = make();
+    expect(p.start('maia-600', 'white', null, { from: { rootFen: START_FEN, moves: ['f2f3', 'e7e5', 'g2g4', 'd8h4'] } })).toEqual({ ok: false, reason: 'The game is already over in that position.' });
+    expect(p.start('maia-600', 'white', null, { from: { rootFen: START_FEN, moves: ['e2e5'] } }).ok).toBe(false);
+    expect(p.game.status).toBe('idle');
+    expect(p.start('maia-600', 'white', { base: 600, inc: 5 }, { from: { rootFen: START_FEN, moves: [] } })).toEqual({ ok: true });
+    expect(p.game.from).toBeUndefined();
+    expect(p.game.time).toEqual({ base: 600, inc: 5 });
+    p.fresh();
+  });
+
+  it('against the coach: the same, with the coach on the other side', () => {
+    const p = make();
+    expect(p.startCoach('black', 600, null, from())).toEqual({ ok: true });
+    expect(p.game).toMatchObject({ coached: true, from: { ply: 7 } });
+    p.fresh();
   });
 });
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { START_FEN, asksWhy, gateV1Opening, isCardMove, lineSteps, openingCardKey, openingCards, positionKey, repertoireLines, type RepLine } from '../src/index.ts';
+import { START_FEN, asksWhy, drillLines, gateV1Opening, isCardMove, lineSteps, openingCardKey, openingCards, pickLine, positionKey, repertoireLines, type DrillLineState, type RepLine } from '../src/index.ts';
 
 // PLAN WP 8.8: one card per position of mine in the live lines (a transposition is learned once).
 const lines = (pgn: string): RepLine[] => repertoireLines(pgn, 'white').lines.map((l) => ({ ...l, repertoire: 3 }));
@@ -38,6 +38,39 @@ describe('opening drill cards (D3, D4; WP 8.8)', () => {
       ['Nf3', false],
       ['Nxe5', true],
     ]);
+  });
+
+  it('whole lines (D14): cut at the depth, ending on a move of mine, one for each way to play, in teaching order', () => {
+    const ls = lines('1. e4 e5 2. Nf3 Nc6 3. Bc4 Bc5 *\n\n1. e4 e5 2. Nf3 d6 *\n\n1. e4 c5 2. Nf3 *').map((l, i) => ({ ...l, order: [2, 1, 0][i], chapter: ['A', 'B', 'C'][i] }));
+    const all = (depth: number) => drillLines(3, ls, depth).map((l) => [l.steps.map((s) => s.san).join(' '), l.chapters.join()]);
+    // their last move is left off, and a line that another one starts with is part of that one
+    expect(all(9)).toEqual([['e4 c5 Nf3', 'C'], ['e4 e5 Nf3 Nc6 Bc4', 'A']]);
+    // two moves of mine: both 1...e5 lines are the same practice, taught under both chapters
+    expect(all(2)).toEqual([['e4 c5 Nf3', 'C'], ['e4 e5 Nf3', 'B,A']]);
+    // as Black the first step is the opponent's
+    const black = drillLines(4, repertoireLines('1. e4 c5 2. Nf3 d6 *', 'black').lines.map((l) => ({ ...l, repertoire: 4 })), 9);
+    expect(black[0]!.steps.map((s) => [s.san, s.mine])).toEqual([['e4', false], ['c5', true], ['Nf3', false], ['d6', true]]);
+  });
+
+  it('the next line: what is due, then a new one while the day has room, then the one played longest ago; the last one not twice running', () => {
+    type L = { key: string; s: DrillLineState };
+    const known: L = { key: 'known', s: { due: 0, fresh: 0, last: '2026-12-01' } };
+    const old: L = { key: 'old', s: { due: 0, fresh: 0, last: '2026-11-01' } };
+    const due: L = { key: 'due', s: { due: 2, fresh: 0, last: '2026-11-20' } };
+    const fresh: L = { key: 'fresh', s: { due: 0, fresh: 3 } };
+    const pick = (ls: L[], o: Partial<Parameters<typeof pickLine>[2]> = {}) => {
+      const r = pickLine(ls, (l) => l.s, { newLeft: 5, ...o });
+      return r && `${r.line.key}:${r.why}`;
+    };
+    expect(pick([known, fresh, due])).toBe('due:due');
+    expect(pick([known, fresh, due], { learnNew: true })).toBe('fresh:new');
+    expect(pick([known, fresh])).toBe('fresh:new');
+    expect(pick([known, old, fresh], { newLeft: 0 })).toBe('old:again');
+    expect(pick([known, old, fresh], { newLeft: 0, learnNew: true })).toBe('fresh:new');
+    expect(pick([known, old], { not: 'old' })).toBe('known:again');
+    expect(pick([old], { not: 'old' })).toBe('old:again');
+    expect(pick([fresh], { newLeft: 0 })).toBeNull();
+    expect(pick([])).toBeNull();
   });
 
   it('checks the move by what it is, however it was entered; asks why on a schedule, never without a written why', () => {

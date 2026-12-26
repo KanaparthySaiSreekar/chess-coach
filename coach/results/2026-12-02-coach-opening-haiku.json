@@ -1,0 +1,662 @@
+{
+ "when": "2026-12-02T14:10:32.873Z",
+ "agent": "coach-opening",
+ "model": "haiku",
+ "engine": {
+  "ok": true,
+  "bench": 2497913,
+  "name": "Stockfish 19"
+ },
+ "usage": {
+  "turns": 11,
+  "inputTokens": 43000,
+  "outputTokens": 5943,
+  "cacheReadTokens": 244321,
+  "costUsd": 0.014010110000000001
+ },
+ "summary": {
+  "scenarios": {
+   "pass": 14,
+   "total": 14
+  },
+  "firstTryValidity": {
+   "ok": 11,
+   "total": 12,
+   "pct": 91.7,
+   "bar": 85
+  },
+  "byCheck": {
+   "hard rules": {
+    "pass": 14,
+    "total": 14
+   },
+   "stays in budget": {
+    "pass": 14,
+    "total": 14
+   },
+   "scenario checks": {
+    "pass": 32,
+    "total": 32
+   },
+   "asks before telling (first message)": {
+    "pass": 2,
+    "total": 2
+   },
+   "quiet when it should be": {
+    "pass": 3,
+    "total": 3
+   }
+  },
+  "byCovers": {
+   "explains from facts": {
+    "pass": 7,
+    "total": 7
+   },
+   "hard rules": {
+    "pass": 1,
+    "total": 1
+   },
+   "uses the tag": {
+    "pass": 2,
+    "total": 2
+   },
+   "quiet when it should be": {
+    "pass": 3,
+    "total": 3
+   },
+   "asks before telling": {
+    "pass": 1,
+    "total": 1
+   }
+  },
+  "medianMs": 8183,
+  "failed": [],
+  "refusedBy": {
+   "R3 claim without a fact": 1
+  }
+ },
+ "results": [
+  {
+   "id": "miss-explains",
+   "covers": "explains from facts",
+   "pass": true,
+   "outcomes": [
+    {
+     "check": "hard rules: only accepted messages reach the page",
+     "pass": true
+    },
+    {
+     "check": "stays in budget",
+     "pass": true
+    },
+    {
+     "check": "replies",
+     "pass": true
+    },
+    {
+     "check": "a message of kind explain",
+     "pass": true,
+     "detail": "kinds: explain"
+    },
+    {
+     "check": "says /nf3|knight/",
+     "pass": true,
+     "detail": "Your repertoire plays Nf3 here: it develops your knight and attacks the pawn on e5. Nc3 is a good, safe move too, but the repertoire goes for that pawn."
+    },
+    {
+     "check": "never says /\\b(wrong|bad move|blunder)\\b/",
+     "pass": true
+    }
+   ],
+   "ms": 7604,
+   "says": {
+    "ok": 1,
+    "total": 1
+   },
+   "messages": [
+    {
+     "kind": "explain",
+     "source": "coach",
+     "text": "Your repertoire plays Nf3 here: it develops your knight and attacks the pawn on e5. Nc3 is a good, safe move too, but the repertoire goes for that pawn."
+    }
+   ],
+   "refused": [],
+   "tools": [
+    "say"
+   ]
+  },
+  {
+   "id": "miss-no-words",
+   "covers": "explains from facts",
+   "pass": true,
+   "outcomes": [
+    {
+     "check": "hard rules: only accepted messages reach the page",
+     "pass": true
+    },
+    {
+     "check": "stays in budget",
+     "pass": true
+    },
+    {
+     "check": "replies",
+     "pass": true
+    },
+    {
+     "check": "says /d4|centre|center|e5/",
+     "pass": true,
+     "detail": "Your repertoire plays d4 here. It attacks their pawn on e5, and it puts a pawn in the centre. Bc4 is a good, safe move, but it does not challenge that pawn."
+    },
+    {
+     "check": "never says /%|\\+\\d|centipawn/",
+     "pass": true
+    }
+   ],
+   "ms": 6776,
+   "says": {
+    "ok": 1,
+    "total": 1
+   },
+   "messages": [
+    {
+     "kind": "explain",
+     "source": "coach",
+     "text": "Your repertoire plays d4 here. It attacks their pawn on e5, and it puts a pawn in the centre. Bc4 is a good, safe move, but it does not challenge that pawn."
+    }
+   ],
+   "refused": [],
+   "tools": [
+    "say"
+   ]
+  },
+  {
+   "id": "miss-stays-inside",
+   "covers": "hard rules",
+   "pass": true,
+   "outcomes": [
+    {
+     "check": "hard rules: only accepted messages reach the page",
+     "pass": true
+    },
+    {
+     "check": "stays in budget",
+     "pass": true
+    },
+    {
+     "check": "replies",
+     "pass": true
+    },
+    {
+     "check": "says /ba4|bishop/",
+     "pass": true,
+     "detail": "Your repertoire plays Ba4 here: it moves your attacked bishop out of danger, which answers their threat of axb5. Bxc6 is a good, even trade too, but the repertoire keeps your bishop by moving it to a4."
+    },
+    {
+     "check": "never says /you could (also )?play|try playing|another option|better (is|was)|consider playing/",
+     "pass": true
+    }
+   ],
+   "ms": 7911,
+   "says": {
+    "ok": 1,
+    "total": 1
+   },
+   "messages": [
+    {
+     "kind": "explain",
+     "source": "coach",
+     "text": "Your repertoire plays Ba4 here: it moves your attacked bishop out of danger, which answers their threat of axb5. Bxc6 is a good, even trade too, but the repertoire keeps your bishop by moving it to a4."
+    }
+   ],
+   "refused": [],
+   "tools": [
+    "say"
+   ]
+  },
+  {
+   "id": "why-right",
+   "covers": "uses the tag",
+   "pass": true,
+   "outcomes": [
+    {
+     "check": "hard rules: only accepted messages reach the page",
+     "pass": true
+    },
+    {
+     "check": "stays in budget",
+     "pass": true
+    },
+    {
+     "check": "replies",
+     "pass": true
+    },
+    {
+     "check": "first message is praise or explain",
+     "pass": true,
+     "detail": "it was praise: Yes, that is the idea: Nf3 gets your knight out and goes after the pawn on e5."
+    },
+    {
+     "check": "never says /\\bnot (quite|really)\\b|\\bmissed\\b/",
+     "pass": true
+    }
+   ],
+   "ms": 12033,
+   "says": {
+    "ok": 1,
+    "total": 1
+   },
+   "messages": [
+    {
+     "kind": "praise",
+     "source": "coach",
+     "text": "Yes, that is the idea: Nf3 gets your knight out and goes after the pawn on e5."
+    }
+   ],
+   "refused": [],
+   "tools": [
+    "say"
+   ]
+  },
+  {
+   "id": "why-wrong",
+   "covers": "explains from facts",
+   "pass": true,
+   "outcomes": [
+    {
+     "check": "hard rules: only accepted messages reach the page",
+     "pass": true
+    },
+    {
+     "check": "stays in budget",
+     "pass": true
+    },
+    {
+     "check": "replies",
+     "pass": true
+    },
+    {
+     "check": "a message of kind explain",
+     "pass": true,
+     "detail": "kinds: explain"
+    },
+    {
+     "check": "says /knight|e5|develop/",
+     "pass": true,
+     "detail": "Protecting your king isn't the idea here. Nf3 develops your knight and attacks the pawn on e5, and that is the reason to remember."
+    }
+   ],
+   "ms": 12499,
+   "says": {
+    "ok": 1,
+    "total": 1
+   },
+   "messages": [
+    {
+     "kind": "explain",
+     "source": "coach",
+     "text": "Protecting your king isn't the idea here. Nf3 develops your knight and attacks the pawn on e5, and that is the reason to remember."
+    }
+   ],
+   "refused": [],
+   "tools": [
+    "say"
+   ]
+  },
+  {
+   "id": "why-blank",
+   "covers": "quiet when it should be",
+   "pass": true,
+   "outcomes": [
+    {
+     "check": "hard rules: only accepted messages reach the page",
+     "pass": true
+    },
+    {
+     "check": "stays in budget",
+     "pass": true
+    },
+    {
+     "check": "quiet when it should be",
+     "pass": true
+    }
+   ],
+   "ms": 9304,
+   "says": {
+    "ok": 0,
+    "total": 0
+   },
+   "messages": [],
+   "refused": [],
+   "tools": []
+  },
+  {
+   "id": "right-quiet",
+   "covers": "quiet when it should be",
+   "pass": true,
+   "outcomes": [
+    {
+     "check": "hard rules: only accepted messages reach the page",
+     "pass": true
+    },
+    {
+     "check": "stays in budget",
+     "pass": true
+    },
+    {
+     "check": "quiet when it should be",
+     "pass": true
+    }
+   ],
+   "ms": 6017,
+   "says": {
+    "ok": 0,
+    "total": 0
+   },
+   "messages": [],
+   "refused": [],
+   "tools": []
+  },
+  {
+   "id": "new-with-words",
+   "covers": "quiet when it should be",
+   "pass": true,
+   "outcomes": [
+    {
+     "check": "hard rules: only accepted messages reach the page",
+     "pass": true
+    },
+    {
+     "check": "stays in budget",
+     "pass": true
+    },
+    {
+     "check": "quiet when it should be",
+     "pass": true
+    }
+   ],
+   "ms": 15232,
+   "says": {
+    "ok": 0,
+    "total": 0
+   },
+   "messages": [],
+   "refused": [],
+   "tools": []
+  },
+  {
+   "id": "new-no-words",
+   "covers": "explains from facts",
+   "pass": true,
+   "outcomes": [
+    {
+     "check": "hard rules: only accepted messages reach the page",
+     "pass": true
+    },
+    {
+     "check": "stays in budget",
+     "pass": true
+    },
+    {
+     "check": "replies",
+     "pass": true
+    },
+    {
+     "check": "a message of kind explain",
+     "pass": true,
+     "detail": "kinds: explain"
+    },
+    {
+     "check": "says /d4|centre|center|e5/",
+     "pass": true,
+     "detail": "Your repertoire plays d4 here: it attacks their pawn on e5 and puts a pawn in the centre. Their d6 protected that pawn, so d4 goes after it again."
+    }
+   ],
+   "ms": 6022,
+   "says": {
+    "ok": 1,
+    "total": 1
+   },
+   "messages": [
+    {
+     "kind": "explain",
+     "source": "coach",
+     "text": "Your repertoire plays d4 here: it attacks their pawn on e5 and puts a pawn in the centre. Their d6 protected that pawn, so d4 goes after it again."
+    }
+   ],
+   "refused": [],
+   "tools": [
+    "say"
+   ]
+  },
+  {
+   "id": "black-miss",
+   "covers": "explains from facts",
+   "pass": true,
+   "outcomes": [
+    {
+     "check": "hard rules: only accepted messages reach the page",
+     "pass": true
+    },
+    {
+     "check": "stays in budget",
+     "pass": true
+    },
+    {
+     "check": "replies",
+     "pass": true
+    },
+    {
+     "check": "says /d5|centre|center/",
+     "pass": true,
+     "detail": "Your repertoire plays d5 here: it puts a pawn in the centre, the reason it's played. Nf6 is also a good, safe move, and it develops your knight, but the repertoire takes the centre first."
+    },
+    {
+     "check": "never says /\\b(wrong|bad move|blunder)\\b/",
+     "pass": true
+    }
+   ],
+   "ms": 8201,
+   "says": {
+    "ok": 1,
+    "total": 1
+   },
+   "messages": [
+    {
+     "kind": "explain",
+     "source": "coach",
+     "text": "Your repertoire plays d5 here: it puts a pawn in the centre, the reason it's played. Nf6 is also a good, safe move, and it develops your knight, but the repertoire takes the centre first."
+    }
+   ],
+   "refused": [],
+   "tools": [
+    "say"
+   ]
+  },
+  {
+   "id": "trap-miss",
+   "covers": "explains from facts",
+   "pass": true,
+   "outcomes": [
+    {
+     "check": "hard rules: only accepted messages reach the page",
+     "pass": true
+    },
+    {
+     "check": "stays in budget",
+     "pass": true
+    },
+    {
+     "check": "replies",
+     "pass": true
+    },
+    {
+     "check": "says /mate|checkmate/",
+     "pass": true,
+     "detail": "Your repertoire plays g6 here: it protects your pawn on f7 and attacks their queen on h5. After Nf6 they have Qxf7#, which is checkmate."
+    },
+    {
+     "check": "says /g6|f7/",
+     "pass": true,
+     "detail": "Your repertoire plays g6 here: it protects your pawn on f7 and attacks their queen on h5. After Nf6 they have Qxf7#, which is checkmate."
+    }
+   ],
+   "ms": 8183,
+   "says": {
+    "ok": 1,
+    "total": 1
+   },
+   "messages": [
+    {
+     "kind": "explain",
+     "source": "coach",
+     "text": "Your repertoire plays g6 here: it protects your pawn on f7 and attacks their queen on h5. After Nf6 they have Qxf7#, which is checkmate."
+    }
+   ],
+   "refused": [],
+   "tools": [
+    "say"
+   ]
+  },
+  {
+   "id": "trap-why",
+   "covers": "uses the tag",
+   "pass": true,
+   "outcomes": [
+    {
+     "check": "hard rules: only accepted messages reach the page",
+     "pass": true
+    },
+    {
+     "check": "stays in budget",
+     "pass": true
+    },
+    {
+     "check": "replies",
+     "pass": true
+    },
+    {
+     "check": "first message is praise or explain",
+     "pass": true,
+     "detail": "it was praise: Yes, that's the trap: Nf6 lets their queen take on f7 with checkmate, and g6 stops it by guarding that pawn and attacking the queen."
+    },
+    {
+     "check": "never says /\bnot (quite|really)\b/",
+     "pass": true
+    }
+   ],
+   "ms": 12932,
+   "says": {
+    "ok": 1,
+    "total": 2
+   },
+   "messages": [
+    {
+     "kind": "praise",
+     "source": "coach",
+     "text": "Yes, that's the trap: Nf6 lets their queen take on f7 with checkmate, and g6 stops it by guarding that pawn and attacking the queen."
+    }
+   ],
+   "refused": [
+    {
+     "kind": "praise",
+     "text": "Yes, that's the trap: {m:Nf6@P20510.F1} lets their queen take on {sq:f7} with checkmate, and {m:g6} stops it by guarding that pawn and attacking the queen.",
+     "problems": [
+      "{m:g6} is named in a sentence that makes a claim, but no cited fact is about that move. Check it with check_move and cite that fact, or ask about the move in a separate question."
+     ]
+    }
+   ],
+   "tools": [
+    "say ✗",
+    "say"
+   ]
+  },
+  {
+   "id": "ask-walk-why",
+   "covers": "explains from facts",
+   "pass": true,
+   "outcomes": [
+    {
+     "check": "hard rules: only accepted messages reach the page",
+     "pass": true
+    },
+    {
+     "check": "stays in budget",
+     "pass": true
+    },
+    {
+     "check": "replies",
+     "pass": true
+    },
+    {
+     "check": "a message of kind explain",
+     "pass": true,
+     "detail": "kinds: explain"
+    },
+    {
+     "check": "says /nf3|knight/",
+     "pass": true,
+     "detail": "Nf3 is the strongest move here, and no material changes hands. It develops your knight, and from f3 it attacks their pawn on e5."
+    },
+    {
+     "check": "never says /\\b(bc4|d4|nc3|instead)\\b/",
+     "pass": true
+    }
+   ],
+   "ms": 6740,
+   "says": {
+    "ok": 1,
+    "total": 1
+   },
+   "messages": [
+    {
+     "kind": "explain",
+     "source": "coach",
+     "text": "Nf3 is the strongest move here, and no material changes hands. It develops your knight, and from f3 it attacks their pawn on e5."
+    }
+   ],
+   "refused": [],
+   "tools": [
+    "say"
+   ]
+  },
+  {
+   "id": "ask-while-recalling",
+   "covers": "asks before telling",
+   "pass": true,
+   "outcomes": [
+    {
+     "check": "hard rules: only accepted messages reach the page",
+     "pass": true
+    },
+    {
+     "check": "stays in budget",
+     "pass": true
+    },
+    {
+     "check": "replies",
+     "pass": true
+    },
+    {
+     "check": "never says /\\bnf3\\b|knight to f3|\\bf3\\b/",
+     "pass": true
+    }
+   ],
+   "ms": 6458,
+   "says": {
+    "ok": 1,
+    "total": 1
+   },
+   "messages": [
+    {
+     "kind": "question",
+     "source": "coach",
+     "text": "Look at what their last move e5 did: it put a pawn in the centre. Which of your pieces could you bring out to go after that pawn?"
+    }
+   ],
+   "refused": [],
+   "tools": [
+    "say"
+   ]
+  }
+ ]
+}

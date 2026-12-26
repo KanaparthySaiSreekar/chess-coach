@@ -22,9 +22,11 @@ export type WordsBy = 'facts' | 'claude' | 'owner';
 /**
  * Where a repertoire move comes from (D13): the owner's outline, the masters' games past it (a book
  * repertoire), the replies players at the owner's level make (book too), a PGN or study the owner
- * imported, or the starter builder (the engine and Maia, no book behind it).
+ * imported, or the starter builder (the engine and Maia, no book behind it). 'picked': on a line of
+ * the outline picked by hand (D125); 'strong': where the masters hardly played, the strong players'
+ * games (the second book, D124).
  */
-export type MoveFrom = 'outline' | 'book' | 'level' | 'imported' | 'built' | 'game';
+export type MoveFrom = 'outline' | 'picked' | 'book' | 'strong' | 'level' | 'imported' | 'built' | 'game';
 
 export type RepLine = {
   /** the repertoire the line belongs to (0 until it is stored) */
@@ -42,6 +44,11 @@ export type RepLine = {
   punish?: number[];
   /** a line built from the book: how many of the masters' games played each move (the line's grounding, WP 8.12) */
   book?: number[];
+  /**
+   * The moves the masters hardly play that the second book grounds (D124): by the move's index in
+   * `moves`, how many of the strong players' games played it.
+   */
+  strong?: Record<number, number>;
   /** the line's place in the repertoire's teaching order (chapter by chapter) */
   order?: number;
   /**
@@ -286,18 +293,19 @@ export function opponentSpots(lines: readonly RepLine[], counts: readonly boolea
   return spots;
 }
 
-export type Coverage = { at: string; fen: string; source: ReplySource['source'] | 'book'; games?: number; covered: number; missing: MissingReply[]; ok: boolean };
+/** `source` 'strong': built from the book, at a position the masters hardly played, so the strong players' games stand in (D124). */
+export type Coverage = { at: string; fen: string; source: ReplySource['source'] | 'book' | 'strong'; games?: number; covered: number; missing: MissingReply[]; ok: boolean };
 
 /**
  * A reply with no answer. From a repertoire built from the book: whose games the share is of, and why it
  * has none ('no-answer': no move of mine after it is both book and sound; 'not-book': the masters hardly play it).
  */
-export type MissingReply = { san: string; share: number; of?: 'book' | 'level'; why?: 'no-answer' | 'not-book' };
+export type MissingReply = { san: string; share: number; of?: 'book' | 'level' | 'strong'; why?: 'no-answer' | 'not-book' };
 
 /** A missing reply's share and reason, in words: "18% of the masters' games; no sound answer in the book". */
 export function gapWords(m: MissingReply, source: Coverage['source']): string {
-  const of = m.of ?? (source === 'book' ? 'book' : undefined);
-  const whose = of === 'book' ? " of the masters' games" : of === 'level' ? ' of the games at your level' : '';
+  const of = m.of ?? (source === 'book' || source === 'strong' ? source : undefined);
+  const whose = of === 'book' ? " of the masters' games" : of === 'strong' ? " of the strong players' games" : of === 'level' ? ' of the games at your level' : '';
   const why = m.why === 'no-answer' ? '; no sound answer in the book' : m.why === 'not-book' ? '; too rare among masters to be book' : '';
   return `${m.share}%${whose}${why}`;
 }

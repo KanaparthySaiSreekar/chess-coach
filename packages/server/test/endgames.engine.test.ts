@@ -2,7 +2,7 @@ import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { compileLadder, legalMoves, mustPosition, type ConceptLadderFile, type EndgameFile, type EndgameItem } from '@chess-coach/core';
+import { compileLadder, legalMoves, mustPosition, tablebaseCovers, tablebaseTable, type ConceptLadderFile, type EndgameFile, type EndgameItem } from '@chess-coach/core';
 import { config } from '../src/config.ts';
 import { Db } from '../src/db.ts';
 import { EndgamePack, EndgameTrainer, type EndgameEvent } from '../src/endgames.ts';
@@ -86,6 +86,35 @@ describe('endgame training (F2)', () => {
     expect(v2[1]!.detail).toContain('the goal is a win, but the tablebases say draw');
     db.close();
   }, 120_000);
+
+  it('a stalemating move is held back once with a question, and counts when it is played again (I8)', async () => {
+    const db = new Db(':memory:');
+    await packFor(db).sync();
+    const t = new EndgameTrainer({ db, engine, nodes: () => 300_000, schedule: () => ({ reviewCap: 50, maxDays: 365 }), onChange: () => {}, warn: () => true });
+    const corner = t.view.ladder.flatMap((x) => x.positions).find((p) => p.name === 'Their king in the corner')!;
+    t.start(corner.id);
+    const start = t.view.fen;
+    await t.move('c5', 'c7');
+    expect(t.view).toMatchObject({ status: 'playing', yourTurn: true, fen: start, moves: [], warning: { san: 'Qc7', text: expect.stringMatching(/is their king in check/) } });
+    await t.move('c5', 'c7');
+    expect(t.view).toMatchObject({ status: 'over', result: { outcome: 'thrown', text: 'Qc7 lets the win go: stalemate.' } });
+    // a mate is never held back
+    t.retry();
+    await t.move('c5', 'c8');
+    expect(t.view).toMatchObject({ status: 'over', result: { outcome: 'done' } });
+    db.close();
+  });
+
+  it('the tablebase table: every legal move with its exact result (I8)', async () => {
+    const fen = 'k7/8/1K6/2Q5/8/8/8/8 w - - 0 1';
+    const r = await engine.analyse({ fen, nodes: 80_000, multipv: 40 });
+    const table = tablebaseTable(fen, r)!;
+    expect(table.result).toBe('win');
+    expect(table.moves[0]).toMatchObject({ result: 'win', ends: 'mate' });
+    expect(table.moves.find((m) => m.san === 'Qc7')).toMatchObject({ result: 'draw', ends: 'stalemate' });
+    expect(tablebaseTable(fen, { lines: r.lines, tbhits: 0 })).toBeNull();
+    expect(tablebaseCovers('4k3/8/8/8/8/8/3PP3/2BQK3 w - - 0 1')).toBe(false);
+  });
 
   it('mate is the goal reached; stalemate throws the win, with the move that kept it', async () => {
     const t = trainerFor(shared);

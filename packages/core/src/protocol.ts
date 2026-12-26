@@ -9,12 +9,19 @@ import type { LineResult } from './repgames.ts';
 import type { BrowserPosition } from './repbrowser.ts';
 import type { Coverage, MissingReply, WordsBy } from './repertoire.ts';
 import type { EndgameGoal, RandomStart } from './endgame.ts';
+import type { TablebaseTable } from './tablebase.ts';
 import type { GameSummary } from './games.ts';
 import type { Gauge, Judged } from './labels.ts';
 import type { SkippedStep } from './facts.ts';
 import type { SkillProfile } from './profile.ts';
 import type { JournalEntry, ReviewReport } from './report.ts';
 import type { GameNumbers, Moment } from './review.ts';
+import type { LessonBand } from './lesson.ts';
+import type { MoveOnRule } from './curriculum.ts';
+import type { VisionBest, VisionDrill, VisionItem } from './vision.ts';
+import type { PlanOption, PlanStep } from './plan.ts';
+import type { Streak } from './habits.ts';
+import type { Experiment, MeasureKey, RatingRange, SeriesPoint } from './progress.ts';
 import type { DrawingColor, MoveTree, NodeId } from './tree.ts';
 import type { SayKind, Segment } from './validator.ts';
 
@@ -98,6 +105,8 @@ export type CoachMessage = {
   spar?: number;
   /** a message about the repertoire the owner walks on the Openings tab (D12): shown beside that board */
   walk?: boolean;
+  /** a message about the day's plan or the owner's progress (the host, WP 11.2): shown on the Today tab */
+  today?: boolean;
 };
 
 export type CoachState = 'off' | 'starting' | 'ready' | 'thinking' | 'retrying' | 'error';
@@ -160,7 +169,7 @@ export type Insight = {
 
 // ---------------------------------------------------------------- modes and games against bots
 
-export type AppMode = 'analysis' | 'play' | 'games' | 'puzzles' | 'openings' | 'endgames';
+export type AppMode = 'analysis' | 'play' | 'games' | 'puzzles' | 'openings' | 'endgames' | 'lessons' | 'today';
 
 /** One of the human-like opponents (feature F9). Ratings are on Maia's own scale (Lichess). */
 /** The owner's studies (I6, WP 8.1): each with its chapters; which chapter is on the board, if one is. */
@@ -180,6 +189,8 @@ export type BotsView = {
   record: { bot: string; name: string; elo: number; outcome: 'win' | 'loss' | 'draw'; at: string }[];
   /** the mini-games with few pieces (F6), each with its idea and its goal in words */
   minis: { id: string; name: string; idea: string; about: string; you: Color; goal: string; fen: string }[];
+  /** a game against the coach (F10): the rating it would play at now, and the ratings it can */
+  coach?: { elo: number; levels: number[] };
 };
 export type GameResult = { winner?: Color; reason: 'checkmate' | 'stalemate' | 'material' | 'repetition' | 'fifty' | 'resigned' | 'time' | 'agreed' | 'goal'; text: string };
 /** A game against a bot (features A5, F4). It has its own board: the analysis board is left alone. */
@@ -210,10 +221,16 @@ export type GameView = {
   prompt?: string;
   /** a mini-game (F6): its name and its goal in words; the goal is checked after every move */
   mini?: { id: string; name: string; goal: string };
+  /** played on from a position (F11): how many half-moves were already on the board when this game began */
+  from?: { ply: number };
   /** this game's number (when it started): the sparring coach's messages carry it */
   gameNo?: number;
   /** how often the owner asked the coach for help in this game (counted like hints) */
   helps?: number;
+  /** a game against the coach (F10): the coach has the other side (its moves are the human-like bot's of this level), talks beside the board and can be asked anything */
+  coached?: boolean;
+  /** against the coach: the help given on this move so far (1 a question, 2 a nudge, 3 the answer), and once it is the answer, the engine's move to draw */
+  help?: { level: number; arrow?: [string, string] };
 };
 
 export type PracticeSet = { kind: 'due' } | { kind: 'games' } | { kind: 'theme'; theme: string } | { kind: 'mixed' } | { kind: 'safety' } | { kind: 'threat' } | { kind: 'convert' } | { kind: 'openings' } | { kind: 'woodpecker' } | { kind: 'streak' } | { kind: 'timed' };
@@ -294,17 +311,18 @@ export type RepBrowserView = {
     live: number;
     waiting: number;
     quarantined: number;
-    positions: Record<string, BrowserPosition & { shares?: Record<string, number>; gap?: { covered: number; missing: MissingReply[]; source: Coverage['source'] }; book?: Record<string, number> }>;
+    /** `book`: the masters' games of each move; `strong`: the strong players' games, for the moves the masters hardly played (D124) */
+    positions: Record<string, BrowserPosition & { shares?: Record<string, number>; gap?: { covered: number; missing: MissingReply[]; source: Coverage['source'] }; book?: Record<string, number>; strong?: Record<string, number> }>;
     /** its chapters in teaching order (D11): the moves to where each starts, and how its lines stand; `added`: a chapter the masters' games added (not the outline's) */
     chapters?: { name: string; moves: string[]; lines: number; live: number; waiting: number; added?: boolean }[];
-    /** built from the book: the rule every move passed (D10) */
-    book?: { minGames: number };
+    /** built from the book: the rule every move passed (D10), and the second book's lowest rating when it was used (D124) */
+    book?: { minGames: number; strong?: { from: number } };
     /**
      * Where it comes from (D13), for the page to say: built from the book around an outline (whose
-     * chapter list is the owner's or was drawn up by Claude from the owner's choices), imported, or
-     * made by the starter builder (the engine and Maia).
+     * chapter list is the owner's or was drawn up by Claude from the owner's choices, and whose picked
+     * lines, D125, were picked by `linesBy`), imported, or made by the starter builder (the engine and Maia).
      */
-    origin?: { kind: 'book' | 'imported' | 'built'; outline?: { by: 'owner' | 'claude'; note?: string } };
+    origin?: { kind: 'book' | 'imported' | 'built'; outline?: { by: 'owner' | 'claude'; linesBy?: 'owner' | 'claude'; note?: string } };
   }[];
 };
 
@@ -315,6 +333,8 @@ export type RepBrowserView = {
 export type EndgameView = {
   status: 'idle' | 'playing' | 'over';
   id?: number;
+  /** when this go began (ms): what the coach said about the same position in an earlier go is not shown again, it would give the answer away */
+  since?: number;
   /** `random`: a new start made for this go (PLAN 9.3), not a position of the ladder; `hasIdea`: there is an idea to show on request */
   position?: { key: string; name: string; topicName: string; goal: EndgameGoal; task: string; idea?: string; hasIdea: boolean; random?: RandomStart };
   fen: string;
@@ -326,6 +346,10 @@ export type EndgameView = {
   /** a draw to hold: moves still to hold; a win: moves before it stops */
   movesLeft: number;
   tries: number;
+  /** a move of the owner's that would end in a draw, held back once with a question (I8): played again, it is played */
+  warning?: { san: string; text: string };
+  /** a word when the moves run short (I8) */
+  note?: string;
   result?: { outcome: 'done' | 'thrown' | 'drawn' | 'lost' | 'kept' | 'gave_up'; text: string; better?: string };
   /** `random`: the topic can also start from a new position each time */
   ladder: { id: string; name: string; about: string; random?: RandomStart; positions: { id: number; key: string; name: string; goal: EndgameGoal; solved: boolean; due: boolean }[] }[];
@@ -343,9 +367,23 @@ export type RepStatsView = { lines: LineResult[]; games: number; leftByYou: numb
  * The opening drill (D3, D4; WP 8.8): one card per position of the owner's live repertoires. A new card
  * is shown first (the move, its why, the opponent's idea); a card due again is asked: the owner plays
  * the move. Now and then a right answer is followed by "why this move?".
+ *
+ * Whole lines (D14; WP 8.20): the same positions, met in the order of a game. `reply`: the opponent's
+ * move is being played; `memory`: a new line has been shown, and comes again from memory; `done`: the
+ * line is over.
  */
 export type OpeningView = {
-  status: 'idle' | 'learn' | 'ask' | 'right' | 'wrong' | 'why';
+  status: 'idle' | 'learn' | 'ask' | 'right' | 'wrong' | 'why' | 'reply' | 'memory' | 'done';
+  /** when this go began (ms): what the coach said about the same position in an earlier go is not shown again, it would give the answer away */
+  since?: number;
+  /** what is practised: whole lines, or single positions */
+  drill: 'lines' | 'positions';
+  /** the line being played (whole lines only) */
+  run?: OpeningRunView;
+  /** whole lines only: how many there are in the choice, and how many have been played through from memory without a slip */
+  lines?: { total: number; learned: number };
+  /** how many of the owner's moves the drill goes to */
+  depth?: number;
   id?: number;
   /** the card's position, the owner to move */
   fen: string;
@@ -372,6 +410,8 @@ export type OpeningView = {
   played?: string;
   /** the position after the move, once it is shown */
   after?: string;
+  /** a hint asked for: the square of the piece to move */
+  hintAt?: string;
   /** the owner's own words for the why, while the why check is open */
   words?: string;
   ready: number;
@@ -383,18 +423,54 @@ export type OpeningView = {
   /** the card's chapter (D11), and how many of the masters' games played its move (the line's grounding) */
   chapter?: string;
   book?: number;
+  /** where the masters hardly played it: how many of the strong players' games played the move (the second book, D124) */
+  strong?: number;
   /** what the sitting draws from: one repertoire and some of its chapters, or everything (repertoire null) */
-  scope?: { repertoire: number | null; chapters?: string[] };
+  scope?: OpeningScope;
+  /** how many live traps there are to practise */
+  traps?: number;
   /** the repertoires there are cards for, chapter by chapter, with how many are new and due */
-  scopes?: { id: number; name: string; colour: Color; chapters: { name: string; cards: number; fresh: number; due: number }[] }[];
+  scopes?: { id: number; name: string; colour: Color; lines: number; learned: number; chapters: { name: string; cards: number; fresh: number; due: number; lines: number; learned: number }[] }[];
   /** new cards taken in today, and the day's limit (D11) */
   newToday?: number;
   newPerDay?: number;
 };
 
+/** What the opening practice draws from: one repertoire and some of its chapters, the trap pack alone, or everything. */
+export type OpeningScope = { repertoire: number | null; chapters?: string[]; traps?: boolean };
+
+/** How a move of the owner's went in a line: new (it was shown), right, right after a slip or a hint, or shown after a miss. */
+export type OpeningMoveResult = 'new' | 'right' | 'slip' | 'missed';
+
+/** A line being played whole (D14). Only what has been played is here: the moves to come are the owner's to find. */
+export type OpeningRunView = {
+  /** when this go at the line began (ms): what was said in an earlier go is not shown again */
+  since: number;
+  /** why this line: positions due again, a new line, or one already learned, for practice */
+  why: 'due' | 'new' | 'again';
+  /** a new line is shown first, then comes from memory */
+  pass: 'learn' | 'memory';
+  /** the moves so far, the owner's with how each went */
+  moves: { san: string; mine: boolean; result?: OpeningMoveResult }[];
+  /** how many moves of the owner's the line has */
+  total: number;
+  /** the last move on the board */
+  lastMove?: [string, string];
+  /** the square of the owner's move that was not the line's, while it is theirs to try again */
+  slipAt?: string;
+  /** the owner's last move in the line, with its words (shown while the line goes on) */
+  prev?: { san: string; why?: string; idea?: string; wordsBy?: WordsBy };
+  /** the cards met in this line: the coach's words on any of them are shown with it */
+  ids: number[];
+  /** the line waits for the owner to go on (something to read after a miss, or the coach is speaking) */
+  waits?: boolean;
+};
+
 export type ConvertView = {
   status: 'idle' | 'playing' | 'over';
   id?: number;
+  /** when this go began (ms): what the coach said about the same position in an earlier go is not shown again, it would give the answer away */
+  since?: number;
   fen: string;
   lastMove?: [string, string];
   you: Color;
@@ -429,6 +505,8 @@ export type ThreatView = {
   /** naming the threat, then defending against it; over when solved or shown */
   status: 'idle' | 'naming' | 'defending' | 'solved' | 'shown';
   id?: number;
+  /** when this go began (ms): what the coach said about the same position in an earlier go is not shown again, it would give the answer away */
+  since?: number;
   /** the board: the position with the turn passed while the threat is named, then the real one */
   fen: string;
   /** their move that led to the position */
@@ -461,6 +539,8 @@ export type ThreatView = {
 export type SafetyView = {
   status: 'idle' | 'asking' | 'answered';
   id?: number;
+  /** when this go began (ms): what the coach said about the same position in an earlier go is not shown again, it would give the answer away */
+  since?: number;
   fen: string;
   you: Color;
   question: 'is_safe' | 'which_loses';
@@ -499,6 +579,8 @@ export type SafetyView = {
 export type PuzzleView = {
   status: 'idle' | 'solving' | 'solved' | 'shown';
   id?: number;
+  /** when this go began (ms): what the coach said about the same position in an earlier go is not shown again, it would give the answer away */
+  since?: number;
   kind?: PuzzleKind;
   /** the thinking routine's question before the owner's first move (A9 in the drills), when it is asked this time */
   routine?: string;
@@ -548,6 +630,81 @@ export type PuzzleView = {
   /** the themes that can be practised at that level, the most puzzles first; null when the database is not installed */
   catalogue: { theme: string; name: string; count: number }[] | null;
   /** why no puzzle is on the board */
+  problem?: string;
+};
+
+/** One band of the curriculum: its lessons in order, and "move on when" with what the evidence says (LEARNING §7). */
+export type BandView = {
+  band: LessonBand;
+  name: string;
+  moveOn: MoveOnRule[];
+  lessons: { id: number; key: string; title: string; about: string; done: boolean; /** left part of the way through */ started: boolean; suggested: boolean }[];
+};
+/** The Lessons tab (features F1, F5; WP 9.1, 9.4, 9.6): the path, and the lesson or the model game on the board. */
+export type LessonView = {
+  status: 'idle' | 'playing' | 'over';
+  /** live lessons in all */
+  ready: number;
+  bands: BandView[];
+  games: { id: number; key: string; title: string; players: string; moves: number; done: boolean }[];
+  /** what to do next, from evidence only; `id`: the lesson it points at */
+  suggestion?: { text: string; id?: number };
+  problem?: string;
+
+  kind?: 'lesson' | 'game';
+  id?: number;
+  /** the go: another problem, or another step, is another one (an answer of the coach's about the last is dropped) */
+  go?: { id: number; since: number };
+  title?: string;
+  about?: string;
+  /** a model game: who played it, and when */
+  players?: string;
+  /**
+   * watch: an example or a game, a move at a time · solve: the owner is looking for a move · right, shown: a
+   * problem is over · endgame: positions to play out on the Endgames tab · missing: this step cannot be put up · finished
+   */
+  phase?: 'watch' | 'solve' | 'right' | 'shown' | 'endgame' | 'missing' | 'finished';
+  busy?: boolean;
+  steps: { title: string; state: 'done' | 'now' | 'next' }[];
+  step?: number;
+  /** the moves shown so far of an example or a game, or which problem of the set this is; out of `total` */
+  at?: number;
+  total?: number;
+  fen: string;
+  you: Color;
+  lastMove?: [string, string];
+  moves: { san: string; by: Color }[];
+  shapes: Shape[];
+  yourTurn: boolean;
+  /** the lesson's own words for the position on the board (checked by gate V3) */
+  words?: string;
+  /** what the owner is asked to find */
+  task?: string;
+  /** where the problem comes from */
+  from?: string;
+  feedback?: { tone: 'good' | 'wrong' | 'hint' | 'answer'; text: string };
+  nextHint?: Rung;
+  hints: number;
+  misses: number;
+  /** goes up when a move was refused, so the board puts the piece back */
+  tries: number;
+  /** the ideas of a problem, once it is over */
+  themes?: string[];
+  /** the positions of the ending to play out, and how many are asked for */
+  endgames?: { id: number; name: string; solved: boolean }[];
+  solve?: number;
+  /** the page may go on: the next move, problem or step */
+  canGoOn?: boolean;
+  /** at the end: the problems solved alone, of all that were set */
+  result?: { alone: number; total: number };
+};
+/** The board-vision drills (I5, F7; WP 9.5): the rounds played, and the round on the page, if any. */
+export type VisionView = {
+  history: VisionBest[];
+  /** the owner's puzzle level: two by two is offered from about 800 */
+  level: number;
+  /** a round: the page asks the questions and sends the count back; `items` for the drills that need positions */
+  round?: { drill: VisionDrill; id: number; items?: VisionItem[] };
   problem?: string;
 };
 
@@ -631,6 +788,8 @@ export type ContentRowView = {
   chapter?: string;
   /** a line built from the book: how many of the masters' games played each move (its grounding) */
   book?: number[];
+  /** the moves the second book grounds (D124): the strong players' games, by the move's index */
+  strong?: Record<number, number>;
   /** a repertoire line that can be shown on the board at its failing move and fixed from there */
   fixable: boolean;
 };
@@ -687,6 +846,66 @@ export type ExplorerView = {
   yourMove?: boolean;
 };
 
+/**
+ * The tablebase lookup for the position on the analysis board (I8, WP 9.3): five pieces or fewer, every
+ * move with its exact result. Null when it is off or there are more pieces. `fen` is the position it is for.
+ */
+export type TablebaseView = { fen: string; state: 'ready' | 'loading' | 'none' | 'off'; table?: TablebaseTable; note?: string };
+
+/** A guided session (F8): one of the day's plans, a step at a time. */
+export type TodaySession = {
+  status: 'running' | 'done';
+  name: string;
+  steps: (Pick<PlanStep, 'kind' | 'title' | 'why' | 'minutes' | 'count'> & { state: 'todo' | 'now' | 'done' | 'skipped'; /** answers given, or games and lessons finished, since the step began */ did: number })[];
+  index: number;
+  /** the step under way has had what it asked for */
+  ready: boolean;
+  /** minutes studied since it began, pauses left out */
+  minutes: number;
+  /** over: what was done, counted; and the owner's note for next time */
+  summary?: string[];
+  note?: string;
+};
+
+/** The Today tab (F3, F8, G4, G8): what to do with the time there is, the session under way, and the days worked. */
+export type TodayView = {
+  /** the time there is, in minutes (a setting) */
+  minutes: number;
+  plans: PlanOption[];
+  session?: TodaySession;
+  /** the session before this one, with the note left for today */
+  last?: { at: string; text: string; note?: string };
+  /** losses in a row just now: take a break, or look at the game (id) */
+  tilt?: { losses: number; game: number; text: string };
+  /** most of the newest games were blitz or faster (K5) */
+  slow?: string;
+  streak?: Streak;
+  /** the last four weeks, oldest first */
+  days: { day: string; worked: boolean; minutes: number }[];
+};
+
+/** What is improving (G9, G10): the measures over time, the rating as a range, and what changed after each setting. */
+export type TodayProgress = {
+  games: number;
+  series: Record<MeasureKey, SeriesPoint[]>;
+  ratings: { name: string; now: number; games: number; range?: RatingRange }[];
+  experiments: Experiment[];
+};
+
+/** A copy of the owner's data in data/backups (WP 12.2): one they made, one made on its own, or what was there before a restore. */
+export type BackupFile = { name: string; at: string; bytes: number; kind: 'mine' | 'auto' | 'before' };
+/** what is in one of them */
+export type BackupLook = { name: string; games: number; answers: number; lastDay?: string };
+export type BackupView = {
+  dir: string;
+  files: BackupFile[];
+  look?: BackupLook;
+  /** restored at the server's next start */
+  pending?: string;
+  /** what the restore at this start came to */
+  restored?: { ok: boolean; text: string };
+};
+
 export type Chip = 'hint' | 'tell_me' | 'why' | 'show_me';
 
 export type ClientMsg =
@@ -708,9 +927,16 @@ export type ClientMsg =
   | { type: 'preset'; id: string }
   | { type: 'settings_reset'; group?: string }
   | { type: 'mode'; mode: AppMode }
-  | { type: 'game'; action: 'start'; bot: string; color: 'white' | 'black' | 'random'; time?: TimeControl | null }
+  /** `from` (F11): the place on the analysis board the game is played on from */
+  | { type: 'game'; action: 'start'; bot: string; color: 'white' | 'black' | 'random'; time?: TimeControl | null; from?: NodeId }
   /** a mini-game (F6), against the bot given or the one suggested */
   | { type: 'game'; action: 'mini'; id: string; bot?: string }
+  /** a game against the coach (F10) */
+  | { type: 'game'; action: 'coach'; color: 'white' | 'black' | 'random'; time?: TimeControl | null; from?: NodeId }
+  /** a game played on from a position (F11): the same position, side and opponent once more */
+  | { type: 'game'; action: 'again' }
+  /** against the coach: the next step of help on this move, the answer at once, or the reasons for the last moves */
+  | { type: 'game'; action: 'help'; what: 'hint' | 'tell' | 'why' }
   | { type: 'game'; action: 'move'; from: string; to: string; promotion?: 'queen' | 'rook' | 'bishop' | 'knight' }
   | { type: 'game'; action: 'nav'; to: NodeId | 'start' | 'end' | 'prev' | 'next' }
   | { type: 'game'; action: 'resign' | 'takeback' | 'new' | 'analyse' | 'retry' | 'draw' | 'take_offer' | 'play_on' | 'ask_coach' }
@@ -753,12 +979,32 @@ export type ClientMsg =
   | { type: 'endgame'; action: 'random'; kind: RandomStart }
   | { type: 'endgame'; action: 'start'; id: number }
   | { type: 'endgame'; action: 'move'; from: string; to: string; promotion?: 'queen' | 'rook' | 'bishop' | 'knight' }
+  /** the Lessons tab (F1, F5): open a lesson or a model game, go on, a step back, another step, a move, a hint, the answer, close */
+  | { type: 'lesson'; action: 'open'; id: number; again?: boolean }
+  | { type: 'lesson'; action: 'next' | 'back' | 'hint' | 'show' | 'close' }
+  | { type: 'lesson'; action: 'step'; step: number }
+  | { type: 'lesson'; action: 'move'; from: string; to: string; promotion?: 'queen' | 'rook' | 'bishop' | 'knight' }
+  /** the board-vision drills (I5, F7): start a round, send its count back, put it away */
+  | { type: 'vision'; action: 'start'; drill: VisionDrill }
+  | { type: 'vision'; action: 'done'; id: number; right: number; asked: number; ms: number }
+  | { type: 'vision'; action: 'close' }
+  /** the Today tab (F3, F8): start a plan, back to its step's tab, on to the next step, leave one out, stop; a note for next time; put the finished session away; the reminder after losses has been read */
+  | { type: 'today'; action: 'start'; plan: string }
+  | { type: 'today'; action: 'go' | 'next' | 'skip' | 'stop' | 'dismiss' | 'tilt_seen' }
+  | { type: 'today'; action: 'note'; text: string }
+  /** put back what the last preset changed (K3) */
+  | { type: 'preset_undo' }
+  /** backups: the list, a new one, a look into one, restore it at the next start, never mind */
+  | { type: 'backup'; action: 'list' | 'make' | 'cancel' }
+  | { type: 'backup'; action: 'look' | 'restore'; name: string }
   | { type: 'opening'; action: 'next' | 'close' }
+  /** whole lines (D14): a new line whatever the day's limit, the same line again, a hint (which piece), the move shown, go on after reading */
+  | { type: 'opening'; action: 'learn_new' | 'again' | 'hint' | 'show' | 'continue' }
   | { type: 'opening'; action: 'move'; from: string; to: string; promotion?: 'queen' | 'rook' | 'bishop' | 'knight' }
   | { type: 'opening'; action: 'why'; text: string }
   | { type: 'opening'; action: 'why_known'; known: boolean }
-  /** what the drill draws from (D11): one repertoire and some of its chapters, or everything (null) */
-  | { type: 'opening'; action: 'scope'; repertoire: number | null; chapters?: string[] }
+  /** what the drill draws from (D11): one repertoire and some of its chapters, the traps alone, or everything (null) */
+  | { type: 'opening'; action: 'scope'; repertoire: number | null; chapters?: string[]; traps?: boolean }
   /** the game on the board left the repertoire with a new move of the opponent's: add it, with the engine's move after it, to that repertoire (WP 8.10) */
   | { type: 'repgame'; action: 'add' }
   /** the position the owner walks to on the Openings tab (D12): the repertoire and the moves from its start (UCI); null when they leave it */
@@ -801,7 +1047,8 @@ export type ServerMsg =
   | { type: 'thread'; messages: CoachMessage[] }
   | { type: 'coach_msg'; message: CoachMessage }
   | { type: 'coach_status'; status: CoachStatus }
-  | { type: 'settings'; settings: SettingView[]; presets: PresetView[] }
+  /** `undo`: the name of the preset whose changes can still be put back (K3) */
+  | { type: 'settings'; settings: SettingView[]; presets: PresetView[]; undo?: string }
   | { type: 'insight'; insight: Insight | null }
   | { type: 'app'; mode: AppMode }
   | { type: 'game'; game: GameView }
@@ -817,6 +1064,11 @@ export type ServerMsg =
   | { type: 'repstats'; view: RepStatsView | null }
   | { type: 'repbrowser'; view: RepBrowserView }
   | { type: 'endgame'; view: EndgameView }
+  | { type: 'lesson'; view: LessonView }
+  | { type: 'vision'; view: VisionView }
+  | { type: 'today'; view: TodayView }
+  | { type: 'progress'; view: TodayProgress }
+  | { type: 'backups'; view: BackupView }
   | { type: 'speed'; view: SpeedView }
   | { type: 'review'; view: ReviewView | null }
   /** a longer job is running (labelling a whole game); null text = done */
@@ -824,6 +1076,7 @@ export type ServerMsg =
   | { type: 'play_demo'; demo: number; line: string; fromPly: number; speedMs: number }
   | { type: 'engine'; view: EngineView | null }
   | { type: 'explorer'; view: ExplorerView | null }
+  | { type: 'tablebase'; view: TablebaseView | null }
   | { type: 'pgn'; text: string }
   | { type: 'studies'; view: StudiesView }
   | { type: 'content'; view: ContentReviewView }

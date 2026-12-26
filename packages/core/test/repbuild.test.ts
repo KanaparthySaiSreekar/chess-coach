@@ -167,6 +167,76 @@ describe('a repertoire from the book (WP 8.12)', () => {
     expect(gap.gates[0]!.detail).toContain("after 1.Nf3: not answered: Nf6 (31.6% of the masters' games; no sound answer in the book)");
   });
 
+  it('the second book (D124): where the masters hardly play, the strong players\' games ground a move, and only there are they asked', async () => {
+    // the strong players: 1...e5 and 1...c5 are common, and the lines past them are theirs
+    const STRONG = new Map<string, BookTable>([
+      [at('Nf3'), t([['d7d5', 'd5', 3000], ['e7e5', 'e5', 2000], ['c7c5', 'c5', 1000], ['g8f6', 'Nf6', 1000]])],
+      [at('Nf3 e5'), t([['f3e5', 'Nxe5', 500]])],
+      [at('Nf3 e5 Nxe5'), t([['d7d6', 'd6', 300], ['b8c6', 'Nc6', 100]])],
+      [at('Nf3 e5 Nxe5 d6'), t([['e5f3', 'Nf3', 200]])],
+      [at('Nf3 e5 Nxe5 Nc6'), t([['e5c6', 'Nxc6', 90]])],
+      [at('Nf3 c5'), t([['e2e4', 'e4', 400]])],
+    ]);
+    const asked: string[] = [];
+    const r = await buildFromBook(plan(), { ...deps(), strong: async (fen) => (asked.push(positionKey(fen)), STRONG.get(positionKey(fen)) ?? null) });
+    expect(texts(r)).toEqual([
+      '1.Nf3 d5 2.b3 Nf6 3.Bb2',
+      '1.Nf3 d5 2.b3 Bg4 3.Bb2',
+      '1.Nf3 b5 2.e4 a6 3.d4',
+      '1.Nf3 Nf6 2.g3 g6 3.Bg2',
+      '1.Nf3 Nf6 2.g3 d5 3.Bg2',
+      '1.Nf3 c5 2.e4',
+      '1.Nf3 e5 2.Nxe5 d6 3.Nf3',
+      '1.Nf3 e5 2.Nxe5 Nc6 3.Nxc6',
+    ]);
+    // each move says what grounds it: the masters' games, and the strong players' where the masters hardly played it
+    const e5 = r.lines.find((l) => l.moves[1] === 'e5' && l.moves[3] === 'd6')!;
+    expect(e5.book).toEqual([1000, 0, 0, 0, 0]);
+    expect(e5.strong).toEqual({ 1: 2000, 2: 500, 3: 300, 4: 200 });
+    expect(r.lines[0]!.strong).toBeUndefined();
+    const root = r.positions.get(at('Nf3'))!;
+    expect(root.required!.map((x) => [x.san, x.strong, x.why])).toEqual([['d5', undefined, ['book', 'level', 'outline']], ['Nf6', undefined, ['book']], ['b5', undefined, ['outline']], ['c5', 1000, ['level']], ['e5', 2000, ['level']]]);
+    // a position the masters hardly played: its replies are the strong players'
+    expect(r.positions.get(at('Nf3 e5 Nxe5'))).toMatchObject({ by: 'strong', required: [{ san: 'd6', strong: 300, why: ['strong'] }, { san: 'Nc6', strong: 100, why: ['strong'] }] });
+    // asked only where the masters' games do not settle it, and once a position
+    expect(asked).toContain(at('Nf3'));
+    expect(asked).toContain(at('Nf3 e5'));
+    expect(asked).not.toContain(at(''));
+    expect(asked).not.toContain(at('Nf3 d5 b3'));
+    expect(new Set(asked).size).toBe(asked.length);
+    // V4: with the second book every move is book; without it, 1...e5 is not
+    const rules = { minGames: 25, depth: 3, flagShare: 5, levelDepth: 3 };
+    const all = r.lines.map(() => true);
+    const v4 = gateV4Book(r.lines, all, r.positions, { ...rules, strong: true });
+    expect(v4.gates.map((g) => g.result)).toEqual(r.lines.map(() => 'pass'));
+    expect(v4.gates[6]!.detail).toBe("every move is book (some by the strong players' games)");
+    expect(v4.gates[0]!.detail).toBe('every move is book');
+    expect(v4.coverage.find((c) => c.at === '1.Nf3 e5 2.Nxe5')).toMatchObject({ source: 'strong', games: 400, covered: 100, ok: true });
+    const masters = gateV4Book(r.lines, all, r.positions, rules);
+    expect(masters.gates[6]!.detail).toMatch(/^e5 is not book: the masters played it in 0 games \(the book rule is 25\)/);
+    // a reply only the strong players' games ground, left out: the gap is of theirs
+    const left = gateV4Book(r.lines, [true, true, true, true, true, true, true, false], r.positions, { ...rules, strong: true });
+    expect(left.gates[6]!.detail).toContain("after 1.Nf3 e5 2.Nxe5: not answered: Nc6 (25% of the strong players' games)");
+  });
+
+  it('picked lines (D125): their moves are played and their replies prepared, and a line going on from one is in its chapter', async () => {
+    const picked = readOutline({
+      id: 'picked',
+      name: 'Picked',
+      colour: 'white',
+      chapters: [
+        { name: 'The b3 lines', moves: '1. Nf3 d5', lines: ['1. Nf3 d5 2. b3 Bg4 3. Bb2'] },
+        { name: 'Side lines', lines: [{ moves: '1. Nf3 b5 2. e4 a6 3. d4', source: 'a study' }] },
+      ],
+    });
+    if (!picked.ok) throw new Error(picked.problems.join('; '));
+    const r = await buildFromBook(plan({ outline: picked.outline }), deps());
+    expect(texts(r)).toEqual(['1.Nf3 d5 2.b3 Nf6 3.Bb2', '1.Nf3 d5 2.b3 Bg4 3.Bb2', '1.Nf3 b5 2.e4 a6 3.d4', '1.Nf3 Nf6 2.g3 g6 3.Bg2', '1.Nf3 Nf6 2.g3 d5 3.Bg2']);
+    expect(r.lines.map((l) => l.chapter)).toEqual(['The b3 lines', 'The b3 lines', 'Side lines', '1.Nf3 Nf6', '1.Nf3 Nf6']);
+    // 1...b5 is prepared because a picked line plays it
+    expect(r.positions.get(at('Nf3'))!.required!.find((x) => x.san === 'b5')!.why).toEqual(['outline']);
+  });
+
   it('asks what players at the owner\'s level reply everywhere, even down a path they hardly play (another order of moves may be common)', async () => {
     const asked: string[] = [];
     const d = deps();

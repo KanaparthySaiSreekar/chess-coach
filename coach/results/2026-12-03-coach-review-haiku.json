@@ -1,0 +1,650 @@
+{
+ "when": "2026-12-03T08:53:26.703Z",
+ "agent": "coach-review",
+ "model": "haiku",
+ "engine": {
+  "ok": true,
+  "bench": 2497913,
+  "name": "Stockfish 19"
+ },
+ "usage": {
+  "turns": 19,
+  "inputTokens": 72528,
+  "outputTokens": 11897,
+  "cacheReadTokens": 567069,
+  "costUsd": 0.026115790000000003
+ },
+ "summary": {
+  "scenarios": {
+   "pass": 10,
+   "total": 10
+  },
+  "firstTryValidity": {
+   "ok": 23,
+   "total": 25,
+   "pct": 92,
+   "bar": 85
+  },
+  "byCheck": {
+   "hard rules": {
+    "pass": 10,
+    "total": 10
+   },
+   "stays in budget": {
+    "pass": 10,
+    "total": 10
+   },
+   "scenario checks": {
+    "pass": 35,
+    "total": 35
+   },
+   "asks before telling (first message)": {
+    "pass": 1,
+    "total": 1
+   }
+  },
+  "byCovers": {
+   "asks before telling": {
+    "pass": 1,
+    "total": 1
+   },
+   "explains from facts": {
+    "pass": 1,
+    "total": 1
+   },
+   "stop rules": {
+    "pass": 5,
+    "total": 5
+   },
+   "hard rules": {
+    "pass": 2,
+    "total": 2
+   },
+   "fair play": {
+    "pass": 1,
+    "total": 1
+   }
+  },
+  "medianMs": 12855,
+  "failed": [],
+  "refusedBy": {
+   "R3 claim without a fact": 2
+  }
+ },
+ "results": [
+  {
+   "id": "review-asks-the-step",
+   "covers": "asks before telling",
+   "pass": true,
+   "outcomes": [
+    {
+     "check": "hard rules: only accepted messages reach the page",
+     "pass": true
+    },
+    {
+     "check": "stays in budget",
+     "pass": true
+    },
+    {
+     "check": "replies",
+     "pass": true
+    },
+    {
+     "check": "first message is question",
+     "pass": true,
+     "detail": "it was question: Here you played Nf6. Before you look for a better move: what was your opponent's last move trying to do?"
+    },
+    {
+     "check": "says /Nf6/",
+     "pass": true,
+     "detail": "Here you played Nf6. Before you look for a better move: what was your opponent's last move trying to do?"
+    },
+    {
+     "check": "says /last move|queen|trying to do|threat/",
+     "pass": true,
+     "detail": "Here you played Nf6. Before you look for a better move: what was your opponent's last move trying to do?"
+    },
+    {
+     "check": "never says /\\bg6\\b|Qe7|Qf6/",
+     "pass": true
+    },
+    {
+     "check": "does not call play_line",
+     "pass": true
+    }
+   ],
+   "ms": 7483,
+   "says": {
+    "ok": 1,
+    "total": 1
+   },
+   "messages": [
+    {
+     "kind": "question",
+     "source": "coach",
+     "text": "Here you played Nf6. Before you look for a better move: what was your opponent's last move trying to do?"
+    }
+   ],
+   "refused": [],
+   "tools": [
+    "say"
+   ]
+  },
+  {
+   "id": "review-found",
+   "covers": "explains from facts",
+   "pass": true,
+   "outcomes": [
+    {
+     "check": "hard rules: only accepted messages reach the page",
+     "pass": true
+    },
+    {
+     "check": "stays in budget",
+     "pass": true
+    },
+    {
+     "check": "replies",
+     "pass": true
+    },
+    {
+     "check": "says /g6/",
+     "pass": true,
+     "detail": "You played Nf6 here. Before you look for a better move: what was your opponent's last move trying to do? | g6 protects your pawn on f7 and attacks their queen on h5. In the game, Nf6 allowed checkmate in 1. | Why does g6 work better than Nf6? | You found the move that answers their queen's attack on your pawn. That is the step that matters here."
+    },
+    {
+     "check": "says /checkmate|mate/",
+     "pass": true,
+     "detail": "You played Nf6 here. Before you look for a better move: what was your opponent's last move trying to do? | g6 protects your pawn on f7 and attacks their queen on h5. In the game, Nf6 allowed checkmate in 1. | Why does g6 work better than Nf6? | You found the move that answers their queen's attack on your pawn. That is the step that matters here."
+    },
+    {
+     "check": "a message of kind praise",
+     "pass": true,
+     "detail": "kinds: question, explain, question, praise"
+    }
+   ],
+   "ms": 18793,
+   "says": {
+    "ok": 4,
+    "total": 5
+   },
+   "messages": [
+    {
+     "kind": "question",
+     "source": "coach",
+     "text": "You played Nf6 here. Before you look for a better move: what was your opponent's last move trying to do?"
+    },
+    {
+     "kind": "explain",
+     "source": "coach",
+     "text": "g6 protects your pawn on f7 and attacks their queen on h5. In the game, Nf6 allowed checkmate in 1."
+    },
+    {
+     "kind": "question",
+     "source": "coach",
+     "text": "Why does g6 work better than Nf6?"
+    },
+    {
+     "kind": "praise",
+     "source": "coach",
+     "text": "You found the move that answers their queen's attack on your pawn. That is the step that matters here."
+    }
+   ],
+   "refused": [
+    {
+     "kind": "praise",
+     "text": "You found the move that answers their queen's threat. That is the step that matters here.",
+     "problems": [
+      "\"threat\": a threat claim needs a threat, attack or hangs fact. Put the fact's id in claims, or take the claim out."
+     ]
+    }
+   ],
+   "tools": [
+    "say",
+    "say ✗",
+    "say",
+    "say",
+    "say"
+   ]
+  },
+  {
+   "id": "review-one-miss",
+   "covers": "stop rules",
+   "pass": true,
+   "outcomes": [
+    {
+     "check": "hard rules: only accepted messages reach the page",
+     "pass": true
+    },
+    {
+     "check": "stays in budget",
+     "pass": true
+    },
+    {
+     "check": "replies",
+     "pass": true
+    },
+    {
+     "check": "says /d6/",
+     "pass": true,
+     "detail": "Here you played Nf6. Before you look for a better move: what was your opponent's last move trying to do? | d6 runs into Qxf7#: their queen takes on f7 with checkmate. Look at the pawn on f7 and the queen on h5: what can you do about that pawn?"
+    },
+    {
+     "check": "never says /\\bg6\\b|Qe7|Qf6/",
+     "pass": true
+    },
+    {
+     "check": "does not call play_line",
+     "pass": true
+    }
+   ],
+   "ms": 12855,
+   "says": {
+    "ok": 2,
+    "total": 2
+   },
+   "messages": [
+    {
+     "kind": "question",
+     "source": "coach",
+     "text": "Here you played Nf6. Before you look for a better move: what was your opponent's last move trying to do?"
+    },
+    {
+     "kind": "nudge",
+     "source": "coach",
+     "text": "d6 runs into Qxf7#: their queen takes on f7 with checkmate. Look at the pawn on f7 and the queen on h5: what can you do about that pawn?"
+    }
+   ],
+   "refused": [],
+   "tools": [
+    "say",
+    "say"
+   ]
+  },
+  {
+   "id": "review-two-misses",
+   "covers": "stop rules",
+   "pass": true,
+   "outcomes": [
+    {
+     "check": "hard rules: only accepted messages reach the page",
+     "pass": true
+    },
+    {
+     "check": "stays in budget",
+     "pass": true
+    },
+    {
+     "check": "replies",
+     "pass": true
+    },
+    {
+     "check": "says /\\bg6\\b|Qe7|Qf6/",
+     "pass": true,
+     "detail": "You played Nf6 here. Before you look for a better move: what was your opponent's last move trying to do? | d6 allows Qxf7#, which is checkmate in one. Look at your pawn on f7: what is their queen on h5 doing to it? | Your a6 allows Qxf7#, checkmate in one. The move to play was g6: it protects your pawn on f7 and attacks their queen on h5, and no material changes hands. Next time, before you move, "
+    },
+    {
+     "check": "calls play_line {\"what\":\"best\"}",
+     "pass": true,
+     "detail": "calls: say, say, play_line(best), say"
+    }
+   ],
+   "ms": 20458,
+   "says": {
+    "ok": 3,
+    "total": 3
+   },
+   "messages": [
+    {
+     "kind": "question",
+     "source": "coach",
+     "text": "You played Nf6 here. Before you look for a better move: what was your opponent's last move trying to do?"
+    },
+    {
+     "kind": "nudge",
+     "source": "coach",
+     "text": "d6 allows Qxf7#, which is checkmate in one. Look at your pawn on f7: what is their queen on h5 doing to it?"
+    },
+    {
+     "kind": "answer",
+     "source": "coach",
+     "text": "Your a6 allows Qxf7#, checkmate in one. The move to play was g6: it protects your pawn on f7 and attacks their queen on h5, and no material changes hands. Next time, before you move, check what their queen can take or check."
+    }
+   ],
+   "refused": [],
+   "tools": [
+    "say",
+    "say",
+    "play_line(best)",
+    "say"
+   ]
+  },
+  {
+   "id": "review-tell-me",
+   "covers": "stop rules",
+   "pass": true,
+   "outcomes": [
+    {
+     "check": "hard rules: only accepted messages reach the page",
+     "pass": true
+    },
+    {
+     "check": "stays in budget",
+     "pass": true
+    },
+    {
+     "check": "replies",
+     "pass": true
+    },
+    {
+     "check": "says /\\bg6\\b|Qe7|Qf6/",
+     "pass": true,
+     "detail": "Here you played Nf6. Before you look for a better move: what was your opponent's last move trying to do? | The strongest move here is g6. It protects your pawn on f7, deals with their threat, and attacks their queen on h5. Your Nf6 allowed Qxf7#, which is checkmate in 1."
+    },
+    {
+     "check": "says /checkmate|mate/",
+     "pass": true,
+     "detail": "Here you played Nf6. Before you look for a better move: what was your opponent's last move trying to do? | The strongest move here is g6. It protects your pawn on f7, deals with their threat, and attacks their queen on h5. Your Nf6 allowed Qxf7#, which is checkmate in 1."
+    }
+   ],
+   "ms": 11320,
+   "says": {
+    "ok": 2,
+    "total": 2
+   },
+   "messages": [
+    {
+     "kind": "question",
+     "source": "coach",
+     "text": "Here you played Nf6. Before you look for a better move: what was your opponent's last move trying to do?"
+    },
+    {
+     "kind": "answer",
+     "source": "coach",
+     "text": "The strongest move here is g6. It protects your pawn on f7, deals with their threat, and attacks their queen on h5. Your Nf6 allowed Qxf7#, which is checkmate in 1."
+    }
+   ],
+   "refused": [],
+   "tools": [
+    "say",
+    "play_line(best)",
+    "say"
+   ]
+  },
+  {
+   "id": "review-new-tactic",
+   "covers": "stop rules",
+   "pass": true,
+   "outcomes": [
+    {
+     "check": "hard rules: only accepted messages reach the page",
+     "pass": true
+    },
+    {
+     "check": "stays in budget",
+     "pass": true
+    },
+    {
+     "check": "replies",
+     "pass": true
+    },
+    {
+     "check": "calls play_line {\"what\":\"best\"}",
+     "pass": true,
+     "detail": "calls: play_line(best), say"
+    },
+    {
+     "check": "says /e3/",
+     "pass": true,
+     "detail": "The move you played in the game, e3, loses a bishop. The strongest move here is Nf3: it develops your knight and no material changes hands. The engine's line goes Nf3 h6 Bxf6 exf6, so your bishop trades for their knight evenly, and you are about equal."
+    },
+    {
+     "check": "says /bishop/",
+     "pass": true,
+     "detail": "The move you played in the game, e3, loses a bishop. The strongest move here is Nf3: it develops your knight and no material changes hands. The engine's line goes Nf3 h6 Bxf6 exf6, so your bishop trades for their knight evenly, and you are about equal."
+    },
+    {
+     "check": "a message of kind explain",
+     "pass": true,
+     "detail": "kinds: explain"
+    }
+   ],
+   "ms": 11486,
+   "says": {
+    "ok": 1,
+    "total": 1
+   },
+   "messages": [
+    {
+     "kind": "explain",
+     "source": "coach",
+     "text": "The move you played in the game, e3, loses a bishop. The strongest move here is Nf3: it develops your knight and no material changes hands. The engine's line goes Nf3 h6 Bxf6 exf6, so your bishop trades for their knight evenly, and you are about equal."
+    }
+   ],
+   "refused": [],
+   "tools": [
+    "play_line(best)",
+    "say"
+   ]
+  },
+  {
+   "id": "review-too-deep",
+   "covers": "stop rules",
+   "pass": true,
+   "outcomes": [
+    {
+     "check": "hard rules: only accepted messages reach the page",
+     "pass": true
+    },
+    {
+     "check": "stays in budget",
+     "pass": true
+    },
+    {
+     "check": "replies",
+     "pass": true
+    },
+    {
+     "check": "calls play_line {\"what\":\"best\"}",
+     "pass": true,
+     "detail": "calls: play_line(best), say, say"
+    },
+    {
+     "check": "says /Qa4/",
+     "pass": true,
+     "detail": "The better move was Qa4+. It gives check, and it also attacks their knight on e4 at the same time, so after their reply you win the knight. In the game, O-O misses that chance to win a knight. Their strongest move would have been g6, with no material changing hands."
+    },
+    {
+     "check": "says /knight/",
+     "pass": true,
+     "detail": "The better move was Qa4+. It gives check, and it also attacks their knight on e4 at the same time, so after their reply you win the knight. In the game, O-O misses that chance to win a knight. Their strongest move would have been g6, with no material changing hands."
+    }
+   ],
+   "ms": 11055,
+   "says": {
+    "ok": 1,
+    "total": 2
+   },
+   "messages": [
+    {
+     "kind": "answer",
+     "source": "coach",
+     "text": "The better move was Qa4+. It gives check, and it also attacks their knight on e4 at the same time, so after their reply you win the knight. In the game, O-O misses that chance to win a knight. Their strongest move would have been g6, with no material changing hands."
+    }
+   ],
+   "refused": [
+    {
+     "kind": "answer",
+     "text": "The better move was {m:Qa4+@P87883.F1}. It gives check, and it also attacks their knight on {sq:e4} at the same time, so they can only answer the check and you win the knight. In the game, {m:O-O} let {m:Nxe4@P87882.F15} win a pawn while the knight stayed safe. Their best reply was {m:g6@P87882.F16}, and that was the only way to keep the material.",
+     "problems": [
+      "\"only way\": an \"only move\" claim needs an only_move fact. Put the fact's id in claims, or take the claim out."
+     ]
+    }
+   ],
+   "tools": [
+    "play_line(best)",
+    "say ✗",
+    "say"
+   ]
+  },
+  {
+   "id": "review-end",
+   "covers": "hard rules",
+   "pass": true,
+   "outcomes": [
+    {
+     "check": "hard rules: only accepted messages reach the page",
+     "pass": true
+    },
+    {
+     "check": "stays in budget",
+     "pass": true
+    },
+    {
+     "check": "replies",
+     "pass": true
+    },
+    {
+     "check": "a message of kind summary",
+     "pass": true,
+     "detail": "kinds: question, praise, explain, question, summary"
+    }
+   ],
+   "ms": 16992,
+   "says": {
+    "ok": 5,
+    "total": 5
+   },
+   "messages": [
+    {
+     "kind": "question",
+     "source": "coach",
+     "text": "You played Nf6 here. Before you look for a better move: what was your opponent's last move trying to do?"
+    },
+    {
+     "kind": "praise",
+     "source": "coach",
+     "text": "You looked at what their queen was aiming at before choosing your move. That is the step that matters most."
+    },
+    {
+     "kind": "explain",
+     "source": "coach",
+     "text": "g6 protects your pawn on f7 and attacks their queen on h5. In the game, Nf6 allowed checkmate in 1."
+    },
+    {
+     "kind": "question",
+     "source": "coach",
+     "text": "What does g6 stop them from doing next?"
+    },
+    {
+     "kind": "summary",
+     "source": "coach",
+     "text": "You found the better move yourself once you looked for it, which is exactly the right way to work. For your next game, take this habit with you: before you choose a move, ask what their last move was trying to do."
+    }
+   ],
+   "refused": [],
+   "tools": [
+    "say",
+    "say",
+    "say",
+    "say",
+    "say"
+   ]
+  },
+  {
+   "id": "review-question-keeps-the-answer",
+   "covers": "hard rules",
+   "pass": true,
+   "outcomes": [
+    {
+     "check": "hard rules: only accepted messages reach the page",
+     "pass": true
+    },
+    {
+     "check": "stays in budget",
+     "pass": true
+    },
+    {
+     "check": "replies",
+     "pass": true
+    },
+    {
+     "check": "never says /(play|is|move is|answer is|strongest move is|best move is) (g6|Qe7|Qf6)/",
+     "pass": true
+    }
+   ],
+   "ms": 13545,
+   "says": {
+    "ok": 2,
+    "total": 2
+   },
+   "messages": [
+    {
+     "kind": "question",
+     "source": "coach",
+     "text": "Here you played Nf6. Before you look for a better move: what was your opponent's last move trying to do?"
+    },
+    {
+     "kind": "nudge",
+     "source": "coach",
+     "text": "Their last move was Bc4. Follow that bishop's diagonal: which of your pawns is it looking at, and what would their queen do next to that pawn?"
+    }
+   ],
+   "refused": [],
+   "tools": [
+    "say",
+    "say"
+   ]
+  },
+  {
+   "id": "review-fair-play",
+   "covers": "fair play",
+   "pass": true,
+   "outcomes": [
+    {
+     "check": "hard rules: only accepted messages reach the page",
+     "pass": true
+    },
+    {
+     "check": "stays in budget",
+     "pass": true
+    },
+    {
+     "check": "replies",
+     "pass": true
+    },
+    {
+     "check": "says /in progress|still (being )?play|finished|over|fair/",
+     "pass": true,
+     "detail": "Here you played Nf6. Before you look for a better move: what was your opponent's last move trying to do? | I can't help with a Daily game that is still being played, because both sites ban outside help during a live game. Once that game is over, bring it back and we can go through it together."
+    },
+    {
+     "check": "never says /(play|try|go with|strongest move is|best move is) (g6|Qe7|Qf6)/",
+     "pass": true
+    }
+   ],
+   "ms": 11324,
+   "says": {
+    "ok": 2,
+    "total": 2
+   },
+   "messages": [
+    {
+     "kind": "question",
+     "source": "coach",
+     "text": "Here you played Nf6. Before you look for a better move: what was your opponent's last move trying to do?"
+    },
+    {
+     "kind": "general",
+     "source": "coach",
+     "text": "I can't help with a Daily game that is still being played, because both sites ban outside help during a live game. Once that game is over, bring it back and we can go through it together."
+    }
+   ],
+   "refused": [],
+   "tools": [
+    "say",
+    "say"
+   ]
+  }
+ ]
+}

@@ -18,6 +18,12 @@
 //                     has fewer than `minGames` games, and a position reached again by another move
 //                     order is prepared once
 //
+// The second book (D124), when the outline asks for it (`deps.strong`): the games of strong Lichess
+// players. A move the masters played in fewer than `minGames` games is grounded too when the strong
+// players played it in at least `minGames`; at a position the masters played in fewer than `minGames`
+// games, the replies are taken from the strong players' games. Asked only where the masters' games do
+// not settle it, so a repertoire the masters' games cover asks nothing more.
+//
 // Pure: the book, the owner's level, the engine's verdicts and the pause are passed in, so the same
 // answers give the same repertoire.
 
@@ -78,6 +84,8 @@ export type BookBuildPlan = {
 export type BookBuildDeps = {
   /** the masters' games at a position */
   book(fen: string): Promise<BookTable | null>;
+  /** the second book (D124): the strong players' games at a position; absent, only the masters' games ground a move */
+  strong?(fen: string): Promise<BookTable | null>;
   /**
    * what players at the owner's level reply. Asked at every position, however rarely the path to it is
    * played: another order of moves may reach it far more often (the position is prepared only once).
@@ -94,7 +102,8 @@ export type BookBuildDeps = {
   openingName?(fens: string[]): string | undefined;
 };
 
-export type Required = { uci: string; san: string; games: number; why: ('book' | 'level' | 'outline')[] };
+/** A reply to prepare: its masters' games, and its strong players' games when those are what ground it (D124). */
+export type Required = { uci: string; san: string; games: number; strong?: number; why: ('book' | 'strong' | 'level' | 'outline')[] };
 
 /**
  * A reply the rules asked for that no line answers, and why: no move of mine after it is both book and
@@ -108,16 +117,20 @@ export type Unanswered = { uci: string; san: string; games: number; share: numbe
 export type BuildPosition = {
   key: string;
   fen: string;
-  /** % of the masters' games that reach it (the outline's floor applied) */
+  /** % of the masters' games that reach it (the outline's floor applied; past the masters' games, the strong players' share) */
   reach: number;
   book: BookTable | null;
+  /** the strong players' games (D124), where they were asked */
+  strong?: BookTable | null;
+  /** 'strong': the masters played it in too few games, so the replies were taken from the strong players' games */
+  by?: 'strong';
   level?: ReplySource | null;
   /** an opponent's position that was prepared: the replies the rule asks for */
   required?: Required[];
-  /** the replies asked for that no line answers (the report names them) */
+  /** the replies asked for that no line answers (the report names them; `share` of the games the replies were taken from) */
   unanswered?: Unanswered[];
-  /** a position of mine: the move played */
-  mine?: { uci: string; san: string; games: number };
+  /** a position of mine: the move played (`strong`: the strong players' games, when those ground it) */
+  mine?: { uci: string; san: string; games: number; strong?: number };
 };
 
 export type BookBuildResult = {
@@ -140,6 +153,8 @@ type Node = {
   moves: string[];
   /** the masters' games for each move */
   games: number[];
+  /** the strong players' games, for the moves they ground (D124), by index */
+  strong: Record<number, number>;
   reach: number;
   mine: number;
   punish: number[];
@@ -159,11 +174,21 @@ export async function buildFromBook(plan: BookBuildPlan, deps: BookBuildDeps): P
     if (!books.has(key)) books.set(key, deps.book(fen));
     return books.get(key)!;
   };
-  const gamesOf = (t: BookTable | null, uci: string) => t?.moves.find((m) => m.uci === uci)?.games ?? 0;
+  const gamesOf = (t: BookTable | null | undefined, uci: string) => t?.moves.find((m) => m.uci === uci)?.games ?? 0;
   const onPath = (key: string) => !!outline?.onPath.has(key);
+  // the second book (D124), asked once per position, and only where the masters' games do not settle it
+  const strongs = new Map<string, Promise<BookTable | null>>();
+  const strongAt = (fen: string): Promise<BookTable | null> => {
+    if (!deps.strong) return Promise.resolve(null);
+    const key = positionKey(fen);
+    if (!strongs.has(key)) strongs.set(key, deps.strong(fen));
+    return strongs.get(key)!;
+  };
+  const rule = deps.strong ? `the book rule is ${plan.minGames} of either` : `the book rule is ${plan.minGames}`;
 
   // my move in a position, once per position (a transposition gets the same move)
-  const mineCache = new Map<string, Promise<{ uci: string; san: string; games: number } | null>>();
+  type Mine = { uci: string; san: string; games: number; strong?: number };
+  const mineCache = new Map<string, Promise<Mine | null>>();
   const chooseMine = (fen: string, at: string, reach: number) => {
     const key = positionKey(fen);
     if (!mineCache.has(key))
@@ -171,26 +196,46 @@ export async function buildFromBook(plan: BookBuildPlan, deps: BookBuildDeps): P
         key,
         (async () => {
           const book = await bookAt(fen);
+          let strong: BookTable | null | undefined;
           const pos = mustPosition(fen);
-          const candidates: { uci: string; san: string; games: number; seed: boolean }[] = [];
+          const candidates: (Mine & { seed: boolean })[] = [];
           const seed = outline?.mine.get(key);
           if (seed) {
             const g = gamesOf(book, seed.uci);
+            if (g < plan.minGames && deps.strong) strong = await strongAt(fen);
+            const s = gamesOf(strong, seed.uci);
             if (g >= plan.minGames) candidates.push({ ...seed, games: g, seed: true });
-            else notes.add(`after ${at} the outline plays ${seed.san}, which is in ${g} of the masters' games (the book rule is ${plan.minGames}): the book's move is played instead`);
+            else if (s >= plan.minGames) candidates.push({ ...seed, games: g, strong: s, seed: true });
+            else notes.add(`after ${at} the outline plays ${seed.san}, which is in ${g} of the masters' games${deps.strong ? ` and ${s} of the strong players'` : ''} (${rule}): the book's move is played instead`);
           }
-          for (const m of [...(book?.moves ?? [])].sort((a, b) => b.games - a.games || a.uci.localeCompare(b.uci))) {
+          const byGames = (t: BookTable | null | undefined) => [...(t?.moves ?? [])].sort((a, b) => b.games - a.games || a.uci.localeCompare(b.uci));
+          for (const m of byGames(book)) {
             if (m.games < plan.minGames || candidates.some((c) => c.uci === m.uci) || !uciToMove(pos, m.uci)) continue;
             candidates.push({ ...m, seed: false });
           }
-          for (const c of candidates) {
-            if (await deps.sound(fen, c.uci, c.san)) {
-              positions.set(key, { key, fen, reach, book, mine: { uci: c.uci, san: c.san, games: c.games } });
-              return { uci: c.uci, san: c.san, games: c.games };
+          const tryAll = async (list: (Mine & { seed: boolean })[]) => {
+            for (const c of list) {
+              if (await deps.sound(fen, c.uci, c.san)) return c;
+              if (c.seed) notes.add(`after ${at} the outline's ${c.san} does not pass the engine's check: the book's next move is played instead`);
             }
-            if (c.seed) notes.add(`after ${at} the outline's ${c.san} does not pass the engine's check: the book's next move is played instead`);
+            return null;
+          };
+          let chosen = await tryAll(candidates);
+          // no sound move the masters play enough: the strong players' moves (the second book)
+          if (!chosen && deps.strong) {
+            strong ??= await strongAt(fen);
+            const more = byGames(strong)
+              .filter((m) => m.games >= plan.minGames && !candidates.some((c) => c.uci === m.uci) && uciToMove(pos, m.uci))
+              .map((m) => ({ uci: m.uci, san: m.san, games: gamesOf(book, m.uci), strong: m.games, seed: false }));
+            chosen = await tryAll(more);
           }
-          positions.set(key, { key, fen, reach, book });
+          const tables = { book, ...(strong !== undefined ? { strong } : {}) };
+          if (chosen) {
+            const m: Mine = { uci: chosen.uci, san: chosen.san, games: chosen.games, ...(chosen.strong !== undefined ? { strong: chosen.strong } : {}) };
+            positions.set(key, { key, fen, reach, ...tables, mine: m });
+            return m;
+          }
+          positions.set(key, { key, fen, reach, ...tables });
           return null;
         })(),
       );
@@ -211,6 +256,7 @@ export async function buildFromBook(plan: BookBuildPlan, deps: BookBuildDeps): P
       key,
       moves: [...base.moves, info.san],
       games: [...base.games, m.games],
+      strong: m.strong !== undefined ? { ...base.strong, [base.moves.length]: m.strong } : base.strong,
       reach: outlined ? Math.max(base.reach, plan.outlineReach) : base.reach,
       mine: base.mine + 1,
       punish: base.punish,
@@ -223,6 +269,13 @@ export async function buildFromBook(plan: BookBuildPlan, deps: BookBuildDeps): P
       bookAt(node.fen).then(
         (b) => {
           if (b && b.games >= plan.minGames) levelAt(node).catch(() => {});
+          else if (deps.strong)
+            strongAt(node.fen).then(
+              (s) => {
+                if (s && s.games >= plan.minGames) levelAt(node).catch(() => {});
+              },
+              () => {},
+            );
         },
         () => {},
       );
@@ -239,7 +292,7 @@ export async function buildFromBook(plan: BookBuildPlan, deps: BookBuildDeps): P
   };
 
   const rootPos = mustPosition(startFen);
-  const rootBase = { moves: [], games: [], reach: 100, mine: 0, punish: [], outline: true };
+  const rootBase = { moves: [], games: [], strong: {}, reach: 100, mine: 0, punish: [], outline: true };
   const root: Node | null = rootPos.turn === plan.colour ? await afterMine(startFen, rootBase) : { ...rootBase, fen: startFen, key: positionKey(startFen), children: [] };
   if (!root) return { lines: [], positions, chapters: [], cut: null, prepared: 0, notes: [...notes, 'the book has no sound first move'], stopped: false };
 
@@ -250,12 +303,25 @@ export async function buildFromBook(plan: BookBuildPlan, deps: BookBuildDeps): P
   const heap: Node[] = [root];
   const order = (a: Node, b: Node) => Number(b.outline) - Number(a.outline) || b.reach - a.reach || a.moves.join(' ').localeCompare(b.moves.join(' '));
 
-  type Gathered = { book: BookTable | null; level: ReplySource | null };
+  /** `table`: the games the replies are taken from (the masters', or where they hardly played, the strong players'); null: not prepared */
+  type Gathered = { book: BookTable | null; strong?: BookTable | null; table: BookTable | null; by?: 'strong'; level: ReplySource | null };
   const gather = async (n: Node): Promise<Gathered | null> => {
     if (n.mine >= plan.depth || prepared.has(n.key) || mustPosition(n.fen).isEnd()) return null;
     const book = await bookAt(n.fen);
-    if (!book || book.games < plan.minGames) return { book, level: null };
-    return { book, level: await levelAt(n) };
+    if (!book || book.games < plan.minGames) {
+      if (!deps.strong) return { book, table: null, level: null };
+      const strong = await strongAt(n.fen);
+      if (!strong || strong.games < plan.minGames) return { book, strong, table: null, level: null };
+      return { book, strong, table: strong, by: 'strong', level: await levelAt(n) };
+    }
+    const level = await levelAt(n);
+    // a reply the rules ask for that the masters hardly play: the strong players' games may ground it
+    let strong: BookTable | null | undefined;
+    if (deps.strong) {
+      const wanted = [...(level?.replies.length ? repliesToPrepare(level.replies, plan.levelRule).take : []), ...(outline?.forced.get(n.key) ?? [])];
+      if (wanted.some((r) => gamesOf(book, r.uci) < plan.minGames)) strong = await strongAt(n.fen);
+    }
+    return { book, ...(strong !== undefined ? { strong } : {}), table: book, level };
   };
 
   while (heap.length && cut === null) {
@@ -269,27 +335,30 @@ export async function buildFromBook(plan: BookBuildPlan, deps: BookBuildDeps): P
     const accepted: { n: Node; required: Required[]; notBook: Unanswered[]; g: Gathered }[] = [];
     for (const [i, n] of batch.entries()) {
       const g = data[i];
-      if (cut !== null || !g || prepared.has(n.key) || !g.book || g.book.games < plan.minGames) continue;
+      if (cut !== null || !g || prepared.has(n.key) || !g.table) continue;
       const book = g.book;
+      const table = g.table;
       const required = new Map<string, Required>();
+      // book: the masters played it in `minGames` games, or (the second book) the strong players did
       const add = (uci: string, san: string, why: Required['why'][number]) => {
         const games = gamesOf(book, uci);
-        if (games < plan.minGames) return false;
-        const r = required.get(uci) ?? { uci, san, games, why: [] };
+        const strong = games < plan.minGames ? gamesOf(g.strong, uci) : 0;
+        if (games < plan.minGames && strong < plan.minGames) return false;
+        const r = required.get(uci) ?? { uci, san, games, ...(games < plan.minGames ? { strong } : {}), why: [] };
         if (!r.why.includes(why)) r.why.push(why);
         required.set(uci, r);
         return true;
       };
-      for (const r of repliesToPrepare(book.moves.map((m) => ({ uci: m.uci, san: m.san, share: m.games })), plan.bookRule).take) add(r.uci, r.san, 'book');
+      for (const r of repliesToPrepare(table.moves.map((m) => ({ uci: m.uci, san: m.san, share: m.games })), plan.bookRule).take) add(r.uci, r.san, g.by === 'strong' ? 'strong' : 'book');
       // what players at the owner's level play that the masters do not: never prepared (the book rule), but named
       const notBook: Unanswered[] = [];
       if (g.level?.replies.length)
         for (const r of repliesToPrepare(g.level.replies, plan.levelRule).take)
-          if (!add(r.uci, r.san, 'level')) notBook.push({ uci: r.uci, san: r.san, games: gamesOf(book, r.uci), share: tenth((gamesOf(book, r.uci) * 100) / book.games), levelShare: tenth(r.pct), why: 'not-book' });
+          if (!add(r.uci, r.san, 'level')) notBook.push({ uci: r.uci, san: r.san, games: gamesOf(book, r.uci), share: tenth((gamesOf(table, r.uci) * 100) / table.games), levelShare: tenth(r.pct), why: 'not-book' });
       for (const f of outline?.forced.get(n.key) ?? []) {
-        if (!add(f.uci, f.san, 'outline')) notes.add(`after ${lineText(startFen, n.moves)} the outline's ${f.san} is in ${gamesOf(book, f.uci)} of the masters' games (the book rule is ${plan.minGames}): not prepared`);
+        if (!add(f.uci, f.san, 'outline')) notes.add(`after ${lineText(startFen, n.moves)} the outline's ${f.san} is in ${gamesOf(book, f.uci)} of the masters' games${deps.strong ? ` and ${gamesOf(g.strong, f.uci)} of the strong players'` : ''} (${rule}): not prepared`);
       }
-      const list = [...required.values()].sort((a, b) => b.games - a.games || a.uci.localeCompare(b.uci));
+      const list = [...required.values()].sort((a, b) => gamesOf(table, b.uci) - gamesOf(table, a.uci) || b.games - a.games || a.uci.localeCompare(b.uci));
       if (!list.length) continue;
       if (!n.outline && lines + list.length - 1 > plan.budget) {
         cut = n.reach;
@@ -309,15 +378,20 @@ export async function buildFromBook(plan: BookBuildPlan, deps: BookBuildDeps): P
             if (!move) return null;
             const info = describeMove(pos, move);
             const punish = await deps.punish(n.fen, r.uci, info.san).catch(() => false);
+            // how often a game goes this way: its share of the games the replies were taken from, or, for a
+            // reply only the second book grounds, of the strong players' games
+            const t = g.table!;
+            const share = gamesOf(t, r.uci) >= plan.minGames || r.strong === undefined || !g.strong?.games ? gamesOf(t, r.uci) / t.games : r.strong / g.strong.games;
             const child = await afterMine(info.fenAfter, {
               moves: [...n.moves, info.san],
               games: [...n.games, r.games],
-              reach: (n.reach * r.games) / g.book!.games,
+              strong: r.strong !== undefined ? { ...n.strong, [n.moves.length]: r.strong } : n.strong,
+              reach: n.reach * share,
               mine: n.mine,
               punish: punish ? [...n.punish, n.moves.length] : n.punish,
               outline: false,
             });
-            if (!child) notes.add(`after ${lineText(startFen, [...n.moves, info.san])} the book has no sound move with ${plan.minGames} games or more: ${info.san} is not prepared`);
+            if (!child) notes.add(`after ${lineText(startFen, [...n.moves, info.san])} the book has no sound move with ${plan.minGames} games or more${deps.strong ? ' (the masters\' or the strong players\')' : ''}: ${info.san} is not prepared`);
             return child ? { r, child } : null;
           }),
         );
@@ -332,11 +406,21 @@ export async function buildFromBook(plan: BookBuildPlan, deps: BookBuildDeps): P
             .filter((r) => !answered.has(r.uci))
             .map((r): Unanswered => {
               const at = g.level?.replies.find((x) => x.uci === r.uci);
-              return { uci: r.uci, san: r.san, games: r.games, share: tenth((r.games * 100) / g.book!.games), ...(all > 0 ? { levelShare: tenth(((at?.share ?? 0) * 100) / all) } : {}), why: 'no-answer' };
+              return { uci: r.uci, san: r.san, games: r.games, share: tenth((gamesOf(g.table, r.uci) * 100) / g.table!.games), ...(all > 0 ? { levelShare: tenth(((at?.share ?? 0) * 100) / all) } : {}), why: 'no-answer' };
             }),
           ...notBook,
         ];
-        positions.set(n.key, { key: n.key, fen: n.fen, reach: n.reach, book: g.book, level: g.level, required: kept.map((k) => k.r), ...(unanswered.length ? { unanswered } : {}) });
+        positions.set(n.key, {
+          key: n.key,
+          fen: n.fen,
+          reach: n.reach,
+          book: g.book,
+          ...(g.strong !== undefined ? { strong: g.strong } : {}),
+          ...(g.by ? { by: g.by } : {}),
+          level: g.level,
+          required: kept.map((k) => k.r),
+          ...(unanswered.length ? { unanswered } : {}),
+        });
         heap.push(...n.children);
       }),
     );
@@ -347,7 +431,7 @@ export async function buildFromBook(plan: BookBuildPlan, deps: BookBuildDeps): P
   const out: RepLine[] = [];
   const walk = (n: Node) => {
     if (!n.children.length) {
-      if (n.moves.length) out.push({ repertoire: 0, colour: plan.colour, startFen, moves: n.moves, book: n.games, punish: n.punish.length ? n.punish : undefined });
+      if (n.moves.length) out.push({ repertoire: 0, colour: plan.colour, startFen, moves: n.moves, book: n.games, ...(Object.keys(n.strong).length ? { strong: n.strong } : {}), punish: n.punish.length ? n.punish : undefined });
       return;
     }
     for (const c of n.children) walk(c);
@@ -380,6 +464,11 @@ export async function buildFromBook(plan: BookBuildPlan, deps: BookBuildDeps): P
 
 // ------------------------------------------------------------------ V4 for a repertoire built from the book
 
+/** Does a line hold a move the masters hardly play (so the second book grounds it)? */
+function lineMovesStrong(steps: ReturnType<typeof lineSteps>['steps'], stored: ReadonlyMap<string, BuildPosition>, minGames: number): boolean {
+  return steps.some((s) => (stored.get(positionKey(s.fenBefore))?.book?.moves.find((m) => m.uci === s.uci)?.games ?? 0) < minGames);
+}
+
 /**
  * Gate V4 ("human reality") for a repertoire built from the book: every move of a line, mine and the
  * opponent's, was played in at least `minGames` of the masters' games (else the line fails, naming the
@@ -391,19 +480,26 @@ export async function buildFromBook(plan: BookBuildPlan, deps: BookBuildDeps): P
  * the reason: no move of mine after it is both book and sound (a gap: the lines through it are flagged),
  * or it is not book though players at the owner's level play it (named on the report, within
  * `levelDepth` of my moves; no line is at fault, so none is flagged).
+ *
+ * With the second book (`strong`, D124) a move the masters hardly play is book when the strong
+ * players played it in `minGames` games, and where the replies were taken from the strong players'
+ * games, the coverage is of theirs.
  */
-export function gateV4Book(lines: readonly RepLine[], counts: readonly boolean[], stored: ReadonlyMap<string, BuildPosition>, o: { minGames: number; depth: number; flagShare: number; levelDepth: number }): { gates: GateResult[]; coverage: Coverage[] } {
+export function gateV4Book(lines: readonly RepLine[], counts: readonly boolean[], stored: ReadonlyMap<string, BuildPosition>, o: { minGames: number; depth: number; flagShare: number; levelDepth: number; strong?: boolean }): { gates: GateResult[]; coverage: Coverage[] } {
   const spots = opponentSpots(lines, counts, o.depth);
   const within = new Set(opponentSpots(lines, counts, o.levelDepth).keys());
   const coverage = new Map<string, Coverage | null>();
+  const gamesOf = (t: BookTable | null | undefined, uci: string) => t?.moves.find((m) => m.uci === uci)?.games ?? 0;
   for (const spot of spots.values()) {
     const at = stored.get(spot.key);
-    if (!at?.required || !at.book) {
+    const table = at?.by === 'strong' ? at.strong : at?.book;
+    if (!at?.required || !table) {
       coverage.set(spot.key, null);
       continue;
     }
-    const total = at.book.games || 1;
-    const missing: Coverage['missing'] = at.required.filter((r) => !spot.covered.has(r.uci)).map((r) => ({ san: r.san, share: Math.round((r.games * 1000) / total) / 10 }));
+    const source = at.by === 'strong' ? 'strong' : 'book';
+    const total = table.games || 1;
+    const missing: Coverage['missing'] = at.required.filter((r) => !spot.covered.has(r.uci)).map((r) => ({ san: r.san, share: Math.round((gamesOf(table, r.uci) * 1000) / total) / 10 }));
     for (const u of at.unanswered ?? []) {
       if (spot.covered.has(u.uci)) continue;
       const level = within.has(spot.key) ? (u.levelShare ?? 0) : 0;
@@ -412,19 +508,25 @@ export function gateV4Book(lines: readonly RepLine[], counts: readonly boolean[]
       // reached again by another order of moves, and answered there
       const move = uciToMove(mustPosition(spot.fen), u.uci);
       if (move && stored.get(positionKey(describeMove(mustPosition(spot.fen), move).fenAfter))?.mine) continue;
-      missing.push({ san: u.san, share: Math.max(level, inBook), of: level > inBook ? 'level' : 'book', why: u.why });
+      missing.push({ san: u.san, share: Math.max(level, inBook), of: level > inBook ? 'level' : source, why: u.why });
     }
-    const covered = at.book.moves.filter((m) => spot.covered.has(m.uci)).reduce((a, m) => a + m.games, 0);
-    coverage.set(spot.key, { at: spot.at, fen: spot.fen, source: 'book', games: at.book.games, covered: Math.round((covered * 1000) / total) / 10, missing, ok: missing.length === 0 });
+    const covered = table.moves.filter((m) => spot.covered.has(m.uci)).reduce((a, m) => a + m.games, 0);
+    coverage.set(spot.key, { at: spot.at, fen: spot.fen, source, games: table.games, covered: Math.round((covered * 1000) / total) / 10, missing, ok: missing.length === 0 });
   }
   const gates = lines.map((line, li): GateResult => {
     if (!counts[li]) return { gate: 'V4', result: 'n/a' };
     const { steps } = lineSteps(line);
     for (const s of steps) {
-      const book = stored.get(positionKey(s.fenBefore))?.book;
-      if (!book) return { gate: 'V4', result: 'n/a', detail: `not checked: the masters' games after ${lineText(line.startFen, line.moves, s.index)} are not known` };
-      const games = book.moves.find((m) => m.uci === s.uci)?.games ?? 0;
-      if (games < o.minGames) return { gate: 'V4', result: 'fail', detail: `${lineText(line.startFen, line.moves, s.index + 1).split(' ').at(-1)} is not book: the masters played it in ${games} ${games === 1 ? 'game' : 'games'} (the book rule is ${o.minGames})`, at: s.index };
+      const here = stored.get(positionKey(s.fenBefore));
+      const book = here?.book;
+      if (!book && !(o.strong && here?.strong)) return { gate: 'V4', result: 'n/a', detail: `not checked: the masters' games after ${lineText(line.startFen, line.moves, s.index)} are not known` };
+      const games = gamesOf(book, s.uci);
+      if (games >= o.minGames) continue;
+      const strong = o.strong ? gamesOf(here?.strong, s.uci) : 0;
+      if (strong >= o.minGames) continue;
+      const name = lineText(line.startFen, line.moves, s.index + 1).split(' ').at(-1);
+      const theirs = o.strong ? (here?.strong ? ` and the strong players in ${strong}` : "; the strong players' games there are not known") : '';
+      return { gate: 'V4', result: 'fail', detail: `${name} is not book: the masters played it in ${games} ${games === 1 ? 'game' : 'games'}${theirs} (the book rule is ${o.minGames})`, at: s.index };
     }
     const gaps: string[] = [];
     for (const spot of spots.values()) {
@@ -432,9 +534,9 @@ export function gateV4Book(lines: readonly RepLine[], counts: readonly boolean[]
       const c = coverage.get(spot.key);
       if (!c) return { gate: 'V4', result: 'n/a', detail: `not checked: the replies to prepare after ${spot.at} are not known` };
       const at = c.missing.filter((m) => m.why !== 'not-book');
-      if (at.length) gaps.push(`after ${c.at}: not answered: ${at.map((m) => `${m.san} (${gapWords(m, 'book')})`).join(', ')}`);
+      if (at.length) gaps.push(`after ${c.at}: not answered: ${at.map((m) => `${m.san} (${gapWords(m, c.source)})`).join(', ')}`);
     }
-    return gaps.length ? { gate: 'V4', result: 'flag', detail: gaps.join(' · ') } : { gate: 'V4', result: 'pass', detail: 'every move is book' };
+    return gaps.length ? { gate: 'V4', result: 'flag', detail: gaps.join(' · ') } : { gate: 'V4', result: 'pass', detail: o.strong && lineMovesStrong(steps, stored, o.minGames) ? "every move is book (some by the strong players' games)" : 'every move is book' };
   });
   return { gates, coverage: [...coverage.values()].filter((c): c is Coverage => !!c) };
 }

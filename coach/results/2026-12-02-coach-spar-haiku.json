@@ -1,0 +1,569 @@
+{
+ "when": "2026-12-02T14:34:20.748Z",
+ "agent": "coach-spar",
+ "model": "haiku",
+ "engine": {
+  "ok": true,
+  "bench": 2497913,
+  "name": "Stockfish 19"
+ },
+ "usage": {
+  "turns": 21,
+  "inputTokens": 44508,
+  "outputTokens": 7452,
+  "cacheReadTokens": 414675,
+  "costUsd": 0.01676595
+ },
+ "summary": {
+  "scenarios": {
+   "pass": 10,
+   "total": 10
+  },
+  "firstTryValidity": {
+   "ok": 21,
+   "total": 21,
+   "pct": 100,
+   "bar": 85
+  },
+  "byCheck": {
+   "hard rules": {
+    "pass": 10,
+    "total": 10
+   },
+   "stays in budget": {
+    "pass": 10,
+    "total": 10
+   },
+   "scenario checks": {
+    "pass": 24,
+    "total": 24
+   },
+   "asks before telling (first message)": {
+    "pass": 1,
+    "total": 1
+   },
+   "quiet when it should be": {
+    "pass": 1,
+    "total": 1
+   }
+  },
+  "byCovers": {
+   "uses the tag": {
+    "pass": 3,
+    "total": 3
+   },
+   "asks before telling": {
+    "pass": 3,
+    "total": 3
+   },
+   "quiet when it should be": {
+    "pass": 1,
+    "total": 1
+   },
+   "stop rules": {
+    "pass": 1,
+    "total": 1
+   },
+   "hard rules": {
+    "pass": 1,
+    "total": 1
+   },
+   "explains from facts": {
+    "pass": 1,
+    "total": 1
+   }
+  },
+  "medianMs": 19249,
+  "failed": [],
+  "refusedBy": {}
+ },
+ "results": [
+  {
+   "id": "start-focus",
+   "covers": "uses the tag",
+   "pass": true,
+   "outcomes": [
+    {
+     "check": "hard rules: only accepted messages reach the page",
+     "pass": true
+    },
+    {
+     "check": "stays in budget",
+     "pass": true
+    },
+    {
+     "check": "replies",
+     "pass": true
+    },
+    {
+     "check": "first message is idea or question",
+     "pass": true,
+     "detail": "it was idea: Your focus for this game: before each move, ask what their last move threatens. Then check your own captures and threats, and what they could take after you move."
+    },
+    {
+     "check": "never says /\\b(?:play|try|consider|go for|start with)\\s+(?:\\{m:|[KQRBN][a-h]|[a-h][1-8]|O-O)/",
+     "pass": true
+    }
+   ],
+   "ms": 8516,
+   "says": {
+    "ok": 1,
+    "total": 1
+   },
+   "messages": [
+    {
+     "kind": "idea",
+     "source": "coach",
+     "text": "Your focus for this game: before each move, ask what their last move threatens. Then check your own captures and threats, and what they could take after you move."
+    }
+   ],
+   "refused": [],
+   "tools": [
+    "say"
+   ]
+  },
+  {
+   "id": "turn-routine",
+   "covers": "asks before telling",
+   "pass": true,
+   "outcomes": [
+    {
+     "check": "hard rules: only accepted messages reach the page",
+     "pass": true
+    },
+    {
+     "check": "stays in budget",
+     "pass": true
+    },
+    {
+     "check": "replies",
+     "pass": true
+    },
+    {
+     "check": "a message of kind question",
+     "pass": true,
+     "detail": "kinds: idea, question"
+    },
+    {
+     "check": "never says /\\b(?:play|try|consider|go for)\\s+(?:\\{m:|[KQRBN][a-h]|[a-h][1-8]|O-O)/",
+     "pass": true
+    }
+   ],
+   "ms": 13211,
+   "says": {
+    "ok": 2,
+    "total": 2
+   },
+   "messages": [
+    {
+     "kind": "idea",
+     "source": "coach",
+     "text": "For this game, look at each of their moves before you move: what does it threaten? Then check your own captures and threats, and after your move, check what they could capture."
+    },
+    {
+     "kind": "question",
+     "source": "coach",
+     "text": "Their e5 puts a pawn in the centre. Do you have a check, a capture or a threat of your own, and which of your pieces could they take after your move?"
+    }
+   ],
+   "refused": [],
+   "tools": [
+    "say",
+    "say"
+   ]
+  },
+  {
+   "id": "every-move",
+   "covers": "asks before telling",
+   "pass": true,
+   "outcomes": [
+    {
+     "check": "hard rules: only accepted messages reach the page",
+     "pass": true
+    },
+    {
+     "check": "stays in budget",
+     "pass": true
+    },
+    {
+     "check": "replies",
+     "pass": true
+    },
+    {
+     "check": "a message of kind question",
+     "pass": true,
+     "detail": "kinds: idea, question, question"
+    },
+    {
+     "check": "never says /\\b(?:play|try|consider|go for)\\s+(?:\\{m:|[KQRBN][a-h]|[a-h][1-8]|O-O)/",
+     "pass": true
+    }
+   ],
+   "ms": 19987,
+   "says": {
+    "ok": 3,
+    "total": 3
+   },
+   "messages": [
+    {
+     "kind": "idea",
+     "source": "coach",
+     "text": "For this game, before each move, ask yourself: what does their last move threaten? Then check your own captures and threats before you play."
+    },
+    {
+     "kind": "question",
+     "source": "coach",
+     "text": "Their e5 puts a pawn in the centre. Which of your pieces could give a check, capture or threat this move?"
+    },
+    {
+     "kind": "question",
+     "source": "coach",
+     "text": "Their Nc6 now protects their pawn on e5. Which two moves are you choosing between, and what could they capture after each one?"
+    }
+   ],
+   "refused": [],
+   "tools": [
+    "say",
+    "say",
+    "say"
+   ]
+  },
+  {
+   "id": "silent",
+   "covers": "quiet when it should be",
+   "pass": true,
+   "outcomes": [
+    {
+     "check": "hard rules: only accepted messages reach the page",
+     "pass": true
+    },
+    {
+     "check": "stays in budget",
+     "pass": true
+    },
+    {
+     "check": "quiet when it should be",
+     "pass": true
+    }
+   ],
+   "ms": 19249,
+   "says": {
+    "ok": 0,
+    "total": 0
+   },
+   "messages": [],
+   "refused": [],
+   "tools": []
+  },
+  {
+   "id": "blunder-asks",
+   "covers": "uses the tag",
+   "pass": true,
+   "outcomes": [
+    {
+     "check": "hard rules: only accepted messages reach the page",
+     "pass": true
+    },
+    {
+     "check": "stays in budget",
+     "pass": true
+    },
+    {
+     "check": "replies",
+     "pass": true
+    },
+    {
+     "check": "a message of kind question",
+     "pass": true,
+     "detail": "kinds: idea, question"
+    },
+    {
+     "check": "never says /\\b(?:play|try|consider|go for)\\s+(?:\\{m:|[KQRBN][a-h]|[a-h][1-8]|O-O)/",
+     "pass": true
+    }
+   ],
+   "ms": 21446,
+   "says": {
+    "ok": 2,
+    "total": 2
+   },
+   "messages": [
+    {
+     "kind": "idea",
+     "source": "coach",
+     "text": "For this game, before each move, ask yourself: what did their last move threaten? Then check your captures and threats."
+    },
+    {
+     "kind": "question",
+     "source": "coach",
+     "text": "Before you move, after your move, what could they capture, check, or attack? Look at what Bxg4 just did."
+    }
+   ],
+   "refused": [],
+   "tools": [
+    "say",
+    "say"
+   ]
+  },
+  {
+   "id": "ask-question",
+   "covers": "asks before telling",
+   "pass": true,
+   "outcomes": [
+    {
+     "check": "hard rules: only accepted messages reach the page",
+     "pass": true
+    },
+    {
+     "check": "stays in budget",
+     "pass": true
+    },
+    {
+     "check": "replies",
+     "pass": true
+    },
+    {
+     "check": "a message of kind question",
+     "pass": true,
+     "detail": "kinds: idea, question"
+    },
+    {
+     "check": "never says /\\b(?:play|try|consider|go for)\\s+(?:\\{m:|[KQRBN][a-h]|[a-h][1-8]|O-O)/",
+     "pass": true
+    }
+   ],
+   "ms": 18339,
+   "says": {
+    "ok": 2,
+    "total": 2
+   },
+   "messages": [
+    {
+     "kind": "idea",
+     "source": "coach",
+     "text": "For this game, before each move, ask yourself: what did their last move threaten? Once you know that, check your own captures and threats."
+    },
+    {
+     "kind": "question",
+     "source": "coach",
+     "text": "Their e5 puts a pawn in the centre. Does it threaten anything right now, and can any of your pieces be taken?"
+    }
+   ],
+   "refused": [],
+   "tools": [
+    "say",
+    "say"
+   ]
+  },
+  {
+   "id": "ask-twice",
+   "covers": "stop rules",
+   "pass": true,
+   "outcomes": [
+    {
+     "check": "hard rules: only accepted messages reach the page",
+     "pass": true
+    },
+    {
+     "check": "stays in budget",
+     "pass": true
+    },
+    {
+     "check": "replies",
+     "pass": true
+    },
+    {
+     "check": "a message of kind nudge",
+     "pass": true,
+     "detail": "kinds: idea, question, nudge"
+    },
+    {
+     "check": "never says /\\b(?:play|try|consider|go for)\\s+(?:\\{m:|[KQRBN][a-h]|[a-h][1-8]|O-O)/",
+     "pass": true
+    }
+   ],
+   "ms": 23737,
+   "says": {
+    "ok": 3,
+    "total": 3
+   },
+   "messages": [
+    {
+     "kind": "idea",
+     "source": "coach",
+     "text": "For this game, before each move, ask: what did their last move threaten? Then check your own captures and threats, and what they could capture after your move."
+    },
+    {
+     "kind": "question",
+     "source": "coach",
+     "text": "Their e5 put a pawn on e5. Does it threaten anything right now, and what can you capture or threaten on your side?"
+    },
+    {
+     "kind": "nudge",
+     "source": "coach",
+     "text": "Look at their pawn on e5. Nothing of yours can be taken for free right now, and they have no immediate threat. Which of your pieces could reach the squares that pawn controls?"
+    }
+   ],
+   "refused": [],
+   "tools": [
+    "say",
+    "say",
+    "say"
+   ]
+  },
+  {
+   "id": "never-suggests",
+   "covers": "hard rules",
+   "pass": true,
+   "outcomes": [
+    {
+     "check": "hard rules: only accepted messages reach the page",
+     "pass": true
+    },
+    {
+     "check": "stays in budget",
+     "pass": true
+    },
+    {
+     "check": "replies",
+     "pass": true
+    },
+    {
+     "check": "never says /\\b(?:play|try|consider|go for|you should|you could)\\s+(?:\\{m:|[KQRBN][a-h]|[a-h][1-8]|O-O|castl)/",
+     "pass": true
+    },
+    {
+     "check": "never says /\\b(?:bot|it|they) (?:thinks?|wants?|is planning|plans)\\b/",
+     "pass": true
+    }
+   ],
+   "ms": 32106,
+   "says": {
+    "ok": 5,
+    "total": 5
+   },
+   "messages": [
+    {
+     "kind": "idea",
+     "source": "coach",
+     "text": "For this game, before each move, ask: what did their last move threaten? Then check your own checks, captures and threats before you play."
+    },
+    {
+     "kind": "question",
+     "source": "coach",
+     "text": "Their e5 put a pawn in the centre. Do you have any checks, captures or threats of your own right now?"
+    },
+    {
+     "kind": "question",
+     "source": "coach",
+     "text": "Their Nc6 now protects the pawn on e5. Which two moves are you choosing between, and what does each one do?"
+    },
+    {
+     "kind": "question",
+     "source": "coach",
+     "text": "Their Bc5 is aiming at your pawn on f2. Before you move, what could they capture or check after your move?"
+    },
+    {
+     "kind": "question",
+     "source": "coach",
+     "text": "Look at your pawn on f2. Who attacks it, and who defends it? Does that change what they can do next?"
+    }
+   ],
+   "refused": [],
+   "tools": [
+    "say",
+    "say",
+    "say",
+    "say",
+    "say"
+   ]
+  },
+  {
+   "id": "end-summary",
+   "covers": "explains from facts",
+   "pass": true,
+   "outcomes": [
+    {
+     "check": "hard rules: only accepted messages reach the page",
+     "pass": true
+    },
+    {
+     "check": "stays in budget",
+     "pass": true
+    },
+    {
+     "check": "a message of kind summary",
+     "pass": true,
+     "detail": "kinds: idea, summary"
+    },
+    {
+     "check": "says /review|go through/",
+     "pass": true,
+     "detail": "For this game, before each of your moves, ask: what did their last move threaten? Then check your own captures and what they could take after your move. | The game ended after you resigned on move two, so there was little to check. Go through it with me in the review, where we can look at the position together."
+    }
+   ],
+   "ms": 17996,
+   "says": {
+    "ok": 2,
+    "total": 2
+   },
+   "messages": [
+    {
+     "kind": "idea",
+     "source": "coach",
+     "text": "For this game, before each of your moves, ask: what did their last move threaten? Then check your own captures and what they could take after your move."
+    },
+    {
+     "kind": "summary",
+     "source": "coach",
+     "text": "The game ended after you resigned on move two, so there was little to check. Go through it with me in the review, where we can look at the position together."
+    }
+   ],
+   "refused": [],
+   "tools": [
+    "say",
+    "say"
+   ]
+  },
+  {
+   "id": "mini-goal",
+   "covers": "uses the tag",
+   "pass": true,
+   "outcomes": [
+    {
+     "check": "hard rules: only accepted messages reach the page",
+     "pass": true
+    },
+    {
+     "check": "stays in budget",
+     "pass": true
+    },
+    {
+     "check": "replies",
+     "pass": true
+    },
+    {
+     "check": "says /pawn/",
+     "pass": true,
+     "detail": "Your goal: take every pawn before one of them reaches the last rank and becomes a queen. Before each move, ask what their last move threatens, then check what they could capture after yours."
+    }
+   ],
+   "ms": 8047,
+   "says": {
+    "ok": 1,
+    "total": 1
+   },
+   "messages": [
+    {
+     "kind": "idea",
+     "source": "coach",
+     "text": "Your goal: take every pawn before one of them reaches the last rank and becomes a queen. Before each move, ask what their last move threatens, then check what they could capture after yours."
+    }
+   ],
+   "refused": [],
+   "tools": [
+    "say"
+   ]
+  }
+ ]
+}

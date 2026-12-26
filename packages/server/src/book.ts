@@ -13,11 +13,12 @@ import type { BookRequest } from './repertoire.ts';
 import type { Settings } from './settings.ts';
 
 /** A book build's rules, from the settings (the same for the page and the terminal). */
-export function bookRules(settings: Settings): Pick<BookRequest, 'depth' | 'budget' | 'minGames' | 'outlineReach' | 'bookRule' | 'levelRule' | 'batch'> {
+export function bookRules(settings: Settings): Pick<BookRequest, 'depth' | 'budget' | 'minGames' | 'outlineReach' | 'bookRule' | 'levelRule' | 'strongFrom' | 'batch'> {
   return {
     depth: Number(settings.get<string>('repertoire.buildDepth')),
     budget: settings.get<number>('repertoire.outlineLines'),
     minGames: settings.get<number>('repertoire.bookMinGames'),
+    strongFrom: Number(settings.get<string>('repertoire.strongFrom')),
     outlineReach: settings.get<number>('repertoire.outlineReach'),
     bookRule: { minCovered: settings.get<number>('repertoire.bookCovered'), flagShare: settings.get<number>('repertoire.flagShare'), floor: settings.get<number>('repertoire.bookFloor') },
     levelRule: { minCovered: settings.get<number>('repertoire.minCovered'), flagShare: settings.get<number>('repertoire.flagShare'), floor: REPLY_FLOOR },
@@ -78,6 +79,28 @@ export function mastersBook(explorer: LichessExplorer): (fen: string) => Promise
   return async (fen) => {
     const r = await askPatiently(explorer, { db: 'masters', fen, ratings: [], speeds: [] });
     if (!r.ok) throw new Error(`the masters' games could not be asked for (${r.why}); run the build again later: what was asked is kept`);
+    const t = readExplorer(fen, r.raw);
+    return t ? { games: t.games, moves: t.rows.map((x) => ({ uci: x.uci, san: x.san, games: x.games })) } : { games: 0, moves: [] };
+  };
+}
+
+/** Lichess's rating bands from `from` up: the strong players of the second book (D124). */
+export function strongBands(from: number): number[] {
+  return [2000, 2200, 2500].filter((r) => r >= from);
+}
+
+/** The speeds of the second book: games long enough to be thought over (D124). */
+export const STRONG_SPEEDS = ['rapid', 'classical'] as const;
+
+/**
+ * The second book (D124): what strong Lichess players (rated `from` and up, rapid and classical) played at
+ * a position, as a book table. It grounds a move the masters rarely play in a repertoire that allows it.
+ * A question that cannot be answered throws, like one to the masters' book.
+ */
+export function strongBook(explorer: LichessExplorer, from: () => number): (fen: string) => Promise<BookTable | null> {
+  return async (fen) => {
+    const r = await askPatiently(explorer, { db: 'lichess', fen, ratings: strongBands(from()), speeds: STRONG_SPEEDS });
+    if (!r.ok) throw new Error(`the strong players' games could not be asked for (${r.why}); run the build again later: what was asked is kept`);
     const t = readExplorer(fen, r.raw);
     return t ? { games: t.games, moves: t.rows.map((x) => ({ uci: x.uci, san: x.san, games: x.games })) } : { games: 0, moves: [] };
   };

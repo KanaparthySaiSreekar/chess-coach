@@ -4,20 +4,33 @@
 //
 //   npm run test:page        (builds the page first; needs Stockfish and Chrome; on AC power)
 
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+import { ALL_FORMATS, BufferSource, Input } from 'mediabunny';
 import { chromium, type Browser, type Page } from 'playwright';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { gateV1Convert, gateV1Safety, gateV1Threat, legalMoves, mustPosition, playLine, speechChunks, spokenMessage, type ConvertItem, type RepLine, type SafetyItem, type ServerMsg, type ThreatItem } from '@chess-coach/core';
+import { gateV1Convert, gateV1Safety, gateV1Threat, legalMoves, mustPosition, playLine, problemPuzzle, START_FEN, speechChunks, spokenMessage, tune, type ConvertItem, type RepLine, type SafetyItem, type ServerMsg, type ThreatItem } from '@chess-coach/core';
 import { App } from '../../server/src/app.ts';
 import type { MoveSource } from '../../server/src/bots/service.ts';
 import type { CoachTransport, TransportEvents } from '../../server/src/coach/transport.ts';
 import { config } from '../../server/src/config.ts';
+import { problemKey } from '../../server/src/lesson-pack.ts';
 import { serve, type Served } from '../../server/src/http.ts';
+import { SETTINGS } from '../../server/src/settings.ts';
 import { wavBytes, type VoiceEngines } from '../../server/src/voice.ts';
 import { fakeSites, ongoingCc } from '../../server/test/fake-sites.ts';
 import { TEST_REPERTOIRE } from '../../core/test/fixtures/repertoire.ts';
+import { labelColor } from '../src/label-icons.ts';
+
+/** A white knight on a square, with the kings out of its way: the board field of a FEN. */
+function knightAlone(square: string): string {
+  const put = new Map([[square, 'N']]);
+  // two far corners the knight neither stands on nor reaches
+  const free = ['a1', 'h8', 'a8', 'h1'].filter((q) => q !== square && !(Math.abs(q.charCodeAt(0) - square.charCodeAt(0)) * Math.abs(Number(q[1]) - Number(square[1])) === 2));
+  put.set(free[0]!, 'K').set(free[1]!, 'k');
+  return [8, 7, 6, 5, 4, 3, 2, 1].map((r) => [...'abcdefgh'].map((f) => put.get(`${f}${r}`) ?? '1').join('')).join('/');
+}
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
@@ -60,13 +73,16 @@ const fakeVoice: VoiceEngines = {
   }),
 };
 
-// a stand-in for Maia: always the first legal move
+// a stand-in for Maia: the moves a test asks for, then always the first legal move; it can be made to wait
+const botMoves: string[] = [];
+let botWaits: Promise<void> | null = null;
 const firstMoveBot: MoveSource = {
   state: 'ready',
   probabilities: async (req) => {
+    if (botWaits) await botWaits;
     const r = playLine(req.startFen, req.moves);
     if (!r.ok) throw new Error('bad history');
-    return [{ uci: legalMoves(mustPosition(r.fens.at(-1)!))[0]!.uci, p: 1 }];
+    return [{ uci: botMoves.shift() ?? legalMoves(mustPosition(r.fens.at(-1)!))[0]!.uci, p: 1 }];
   },
   stop: () => {},
 };
@@ -120,7 +136,7 @@ describe('the page in a browser', () => {
     // count the server's answers to a move (a board's state, a refusal), so that a drag can wait for its answer
     await page.addInitScript(() => {
       const Native = window.WebSocket;
-      const kinds = new Set(['state', 'toast', 'game', 'puzzle', 'endgame', 'opening', 'safety', 'threat', 'convert', 'speed']);
+      const kinds = new Set(['state', 'toast', 'game', 'puzzle', 'endgame', 'opening', 'safety', 'threat', 'convert', 'speed', 'lesson', 'today']);
       const w = window as unknown as { ccAnswers?: number };
       class Counted extends Native {
         constructor(url: string | URL, protocols?: string | string[]) {
@@ -188,6 +204,72 @@ describe('the page in a browser', () => {
   const menu = async (name: string, item: string | RegExp) => {
     await page.getByRole('button', { name, exact: true }).click();
     await page.getByRole('menuitem', { name: item }).click();
+  };
+
+  /** What a picture of the board shows, read from its pixels: its size, the piece on every square ("w", "b" or nothing), and how much of a colour a square has. */
+  const readPicture = (bytes: Buffer, o: { edge: number; flipped?: boolean; colour?: { square: string; rgb: [number, number, number] } }) =>
+    page.evaluate(
+      async ({ base64, o }) => {
+        const img = await createImageBitmap(await (await fetch(`data:image/png;base64,${base64}`)).blob());
+        const canvas = new OffscreenCanvas(img.width, img.height);
+        const ctx = canvas.getContext('2d')!;
+        ctx.drawImage(img, 0, 0);
+        const sq = img.width / (8 + 2 * o.edge);
+        const corner = (square: string): [number, number] => {
+          const f = square.charCodeAt(0) - 97;
+          const r = Number(square[1]) - 1;
+          return [(o.edge + (o.flipped ? 7 - f : f)) * sq, (o.edge + (o.flipped ? r : 7 - r)) * sq];
+        };
+        const near = (d: Uint8ClampedArray, i: number, rgb: ArrayLike<number>, by: number) => Math.abs(d[i]! - rgb[0]!) < by && Math.abs(d[i + 1]! - rgb[1]!) < by && Math.abs(d[i + 2]! - rgb[2]!) < by;
+        const squares: Record<string, string> = {};
+        const plain: Record<string, string> = {};
+        for (const file of 'abcdefgh') {
+          for (let rank = 1; rank <= 8; rank++) {
+            const name = `${file}${rank}`;
+            const [x, y] = corner(name);
+            // the square's own colour, from its bottom left corner; then the middle of it (a white piece has much black outline)
+            const own = ctx.getImageData(x + sq * 0.04, y + sq * 0.95, 1, 1).data;
+            plain[name] = [own[0], own[1], own[2]].join(',');
+            const d = ctx.getImageData(x + sq * 0.2, y + sq * 0.2, sq * 0.6, sq * 0.6).data;
+            let other = 0;
+            let white = 0;
+            let black = 0;
+            for (let i = 0; i < d.length; i += 4) {
+              if (!near(d, i, own, 16)) other++;
+              if (d[i]! > 225 && d[i + 1]! > 225 && d[i + 2]! > 225) white++;
+              if (d[i]! < 60 && d[i + 1]! < 60 && d[i + 2]! < 60) black++;
+            }
+            if (other > (d.length / 4) * 0.12) squares[name] = white * 2 > black ? 'w' : black > 0 ? 'b' : '?';
+          }
+        }
+        let coloured = 0;
+        if (o.colour) {
+          const [x, y] = corner(o.colour.square);
+          const d = ctx.getImageData(x, y, sq, sq).data;
+          for (let i = 0; i < d.length; i += 4) if (near(d, i, o.colour.rgb, 14)) coloured++;
+        }
+        return { width: img.width, height: img.height, squares, plain, coloured };
+      },
+      { base64: bytes.toString('base64'), o },
+    );
+  /** The pieces of a position, as readPicture gives them. */
+  const onSquares = (fen: string) => {
+    const out: Record<string, string> = {};
+    fen.split(' ')[0]!.split('/').forEach((row, i) => {
+      let f = 0;
+      for (const c of row) {
+        if (/\d/.test(c)) f += Number(c);
+        else out[`${'abcdefgh'[f++]}${8 - i}`] = c === c.toUpperCase() ? 'w' : 'b';
+      }
+    });
+    return out;
+  };
+  const savePicture = async () => {
+    const [download] = await Promise.all([page.waitForEvent('download'), menu('Game', 'Save a picture of the board')]);
+    expect(download.suggestedFilename()).toMatch(/^chess-board-\d{4}-\d\d-\d\d-\d{6}\.png$/);
+    const bytes = readFileSync((await download.path())!);
+    expect([...bytes.subarray(0, 8)]).toEqual([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]); // a PNG file
+    return bytes;
   };
 
   // ------------------------------------------------------------ Phase 3
@@ -313,7 +395,7 @@ describe('the page in a browser', () => {
     await page.waitForSelector('.board-pair.with-bar');
     await page.keyboard.press('Escape');
     // to the bots and back: the analysis board is kept
-    await page.getByRole('tab', { name: 'Play a bot' }).click();
+    await page.getByRole('tab', { name: 'Play', exact: true }).click();
     await page.waitForSelector('.layout.play');
     await page.getByRole('tab', { name: 'Analysis board' }).click();
     await page.waitForFunction(() => document.querySelectorAll('.moves-scroll .san').length === 1);
@@ -403,8 +485,115 @@ describe('the page in a browser', () => {
     await expect.poll(() => app.session.state.shapes.owner).toHaveLength(1);
     await page.waitForFunction(() => document.querySelectorAll('.cg-shapes g line').length >= 1);
     expect(app.session.pgn()).toContain('[%cal Gd7d5]');
+    // the page being brought up to date (an engine answer, a setting) leaves it on the board (seen 2026-12-03: it was wiped)
+    app.session.touch();
+    await page.waitForTimeout(400);
+    expect(await page.locator('.cg-shapes g line[stroke="#15781B"]').count()).toBe(1);
     await menu('Game', 'Clear my drawings on this position');
     await expect.poll(() => app.session.focusNode().drawings).toBeUndefined();
+  });
+
+  it('a picture of the board: the saved file is an image with the position, its arrows and its label; copied too; never a course (I19, WP 3.13)', async () => {
+    const set = (key: string, value: unknown) => app.onClientMessage(quiet, { type: 'setting', key, value } as never);
+    await set('display.bestArrows', false);
+    await set('display.moveLabels', false);
+    await app.onClientMessage(quiet, { type: 'load', text: '1. e4 e5 2. Nf3 Nc6 3. Bb5 a6' });
+    await app.onClientMessage(quiet, { type: 'nav', to: 'end' });
+    await page.waitForFunction(() => document.querySelectorAll('.board cg-board piece').length === 32 && document.querySelectorAll('.board square.last-move').length === 2);
+    const pieces = onSquares(focusFen());
+    const edge = 54 / 128; // with coordinates
+    const first = await readPicture(await savePicture(), { edge });
+    expect([first.width, first.height]).toEqual([1132, 1132]);
+    expect(first.squares).toEqual(pieces);
+    // the squares of the last move are tinted, and the rest have the board's two colours
+    expect(first.plain.a6).not.toBe(first.plain.g4);
+    expect(new Set([first.plain.a3, first.plain.c3, first.plain.h4]).size).toBe(1);
+    expect(first.plain.a3).not.toBe(first.plain.b3);
+    await expect.poll(() => page.locator('.toast').innerText()).toMatch(/Picture saved/);
+
+    // the board turned round, and another board
+    await set('display.boardTheme', 'blue');
+    await page.keyboard.press('f');
+    await page.waitForSelector('.board.orientation-black');
+    const turned = await readPicture(await savePicture(), { edge, flipped: true });
+    expect(turned.squares).toEqual(pieces);
+    expect(turned.plain.a3).toBe('140,162,173'); // the blue board's dark squares
+    await set('display.boardTheme', 'brown');
+    await page.keyboard.press('f');
+    await page.waitForSelector('.board.orientation-white');
+    // every piece set can be drawn
+    const sets = SETTINGS.find((d) => d.key === 'display.pieceSet')!.options!;
+    expect(sets.length).toBeGreaterThan(10);
+    for (const name of [...sets.filter((v) => v !== 'cburnett'), 'cburnett']) {
+      await set('display.pieceSet', name);
+      await page.waitForFunction((v) => (document.documentElement.dataset.pieces ?? 'cburnett') === v, name);
+      expect([name, Object.keys((await readPicture(await savePicture(), { edge })).squares).sort()]).toEqual([name, Object.keys(pieces).sort()]);
+    }
+
+    // an arrow of the owner's, across two empty squares
+    await app.onClientMessage(quiet, { type: 'shapes', shapes: [{ from: 'g4', to: 'g5', style: 'owner', color: 'green' }] });
+    await page.waitForFunction(() => document.querySelectorAll('.cg-shapes g line').length === 1);
+    const drawn = await readPicture(await savePicture(), { edge });
+    expect(Object.keys(drawn.squares).filter((k) => !pieces[k]).sort()).toEqual(['g4', 'g5']);
+    await app.onClientMessage(quiet, { type: 'shapes', shapes: [] });
+
+    // the move's label, in its own colour on the corner of its square
+    await set('display.moveLabels', true);
+    await page.waitForSelector('.verdict .badge', { timeout: 30_000 });
+    await page.waitForFunction(() => document.querySelectorAll('.cg-custom-svgs circle.label-face').length === 1);
+    const fill = (await page.locator('.cg-custom-svgs circle.label-face').getAttribute('fill'))!;
+    const rgb = [1, 3, 5].map((i) => parseInt(fill.slice(i, i + 2), 16)) as [number, number, number];
+    const labelled = await readPicture(await savePicture(), { edge, colour: { square: 'a6', rgb } });
+    expect(labelled.coloured).toBeGreaterThan(500);
+    expect((await readPicture(await savePicture(), { edge, colour: { square: 'h3', rgb } })).coloured).toBe(0);
+
+    // without the coordinates there is only a thin edge, and the board is as large
+    await set('display.coordinates', false);
+    await page.waitForFunction(() => !document.querySelector('.board coords'));
+    const bare = await readPicture(await savePicture(), { edge: 18 / 128 });
+    expect([bare.width, bare.squares]).toEqual([1060, pieces]);
+    await set('display.coordinates', true);
+
+    // copied: the clipboard has the same picture
+    await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
+    await menu('Game', 'Copy a picture of the board');
+    await expect.poll(() => page.locator('.toast').innerText()).toMatch(/Picture copied/);
+    const copied = await page.evaluate(async () => {
+      const item = (await navigator.clipboard.read())[0]!;
+      const bytes = new Uint8Array(await (await item.getType('image/png')).arrayBuffer());
+      let s = '';
+      for (const b of bytes) s += String.fromCharCode(b);
+      return btoa(s);
+    });
+    expect((await readPicture(Buffer.from(copied, 'base64'), { edge })).squares).toEqual(pieces);
+
+    // the board editor's own board
+    await menu('Game', 'Set up a position…');
+    await page.waitForSelector('.layout.editor .cg-wrap cg-board piece');
+    await page.getByRole('button', { name: 'Clear the board' }).click();
+    await page.waitForFunction(() => document.querySelectorAll('.layout.editor cg-board piece').length === 0);
+    expect((await readPicture(await savePicture(), { edge })).squares).toEqual({});
+    await page.keyboard.press('Escape');
+
+    // a course's board: the two commands are there and cannot be used
+    app.session.state.mode = 'course';
+    app.session.touch();
+    await page.getByRole('button', { name: 'Game', exact: true }).click();
+    await expect.poll(() => page.getByRole('menuitem', { name: 'Save a picture of the board' }).isDisabled()).toBe(true);
+    expect(await page.getByRole('menuitem', { name: 'Copy a picture of the board' }).isDisabled()).toBe(true);
+    await page.keyboard.press('Escape');
+    app.session.state.mode = 'analysis';
+    app.session.touch();
+
+    // every other tab with a board has the commands too, and a tab without one does not
+    for (const [mode, tab, there] of [['play', 'Play', 1], ['puzzles', 'Puzzles', 1], ['openings', 'Openings', 1], ['endgames', 'Endgames', 1], ['lessons', 'Lessons', 1], ['games', 'My games', 0], ['today', 'Today', 0]] as const) {
+      await app.onClientMessage(quiet, { type: 'mode', mode });
+      await expect.poll(() => page.locator('.mode.current').innerText()).toContain(tab);
+      await page.getByRole('button', { name: 'Game', exact: true }).click();
+      await page.waitForSelector('.menu[role="menu"]');
+      expect([mode, await page.getByRole('menuitem', { name: 'Save a picture of the board' }).count()]).toEqual([mode, there]);
+      await page.keyboard.press('Escape');
+    }
   });
 
   // ------------------------------------------------------------ Phase 4
@@ -522,7 +711,7 @@ describe('the page in a browser', () => {
   // ------------------------------------------------------------ Phase 7
 
   it('plays a game against a bot with a clock, and the finished game goes to the library and the analysis board (WP 7.3)', async () => {
-    await page.getByRole('tab', { name: 'Play a bot' }).click();
+    await page.getByRole('tab', { name: 'Play', exact: true }).click();
     await page.waitForSelector('.layout.play');
     await page.locator('.bot').first().click();
     // no clock by default; a rapid one when asked
@@ -556,8 +745,309 @@ describe('the page in a browser', () => {
     await app.onClientMessage(quiet, { type: 'library', action: 'remove', id: saved.id });
   });
 
+  it('a game against the coach: asked for in the analysis chat, played on the Play tab, with the chat and the hints beside it (F10, WP 7.9)', async () => {
+    if (app.play.game.status !== 'idle') await app.onClientMessage(quiet, { type: 'game', action: 'new' });
+    // it speaks when asked, so that each scripted step below answers the question it is there for
+    await app.onClientMessage(quiet, { type: 'setting', key: 'play.coachTalks', value: 'silent' });
+    // the analysis board's coach plays no moves itself: it offers the game
+    await page.getByRole('textbox', { name: /Ask the coach/ }).fill('Play me');
+    await page.keyboard.press('Enter');
+    await page.getByRole('button', { name: 'I play White', exact: true }).click();
+    await expect.poll(() => app.play.game.status).toBe('playing');
+    await page.waitForSelector('.play-side.coached');
+    expect(app.play.game).toMatchObject({ coached: true, you: 'white' });
+    expect(await page.locator('.play-side .bot-card').innerText()).toMatch(/The coach[\s\S]*plays Black/);
+    // a real match: the coach answers on the board
+    await drag('e2', 'e4');
+    await expect.poll(() => Object.keys(app.play.game.tree.nodes).length, { timeout: 15_000 }).toBe(3);
+    await expect.poll(() => app.play.game.thinking).toBe(false);
+    // the chat beside it
+    const chat = page.locator('.play-side.coached');
+    coach!.steps.push(async (a, ev) => {
+      expect(ev).toMatchObject({ event: 'spar_ask', giveNow: 'explain', ownerSaid: 'what is a fork?' });
+      await a.tools.say({ seq: ev.seq, kind: 'general', text: 'A fork is one move that attacks two things at once.' });
+    });
+    await chat.getByRole('textbox', { name: 'Ask the coach' }).fill('what is a fork?');
+    await page.keyboard.press('Enter');
+    await expect.poll(() => chat.innerText(), { timeout: 20_000 }).toMatch(/A fork is one move that attacks two things at once/);
+    // the help: counted, and the move drawn on the board when it is asked for
+    coach!.steps.push(async (a, ev) => {
+      const best = ev.facts.facts.find((f: { type: string }) => f.type === 'best_move');
+      await a.tools.say({ seq: ev.seq, kind: 'answer', text: `The move is {m:${ev.theMove}}.`, claims: [best.id] });
+    });
+    await chat.getByRole('button', { name: 'Just tell me' }).click();
+    await expect.poll(() => app.play.game.help?.arrow?.length, { timeout: 20_000 }).toBe(2);
+    await expect.poll(() => page.locator('.layout.play .board svg.cg-shapes line, .layout.play cg-container svg line').count()).toBeGreaterThan(0);
+    await expect.poll(() => chat.innerText(), { timeout: 20_000 }).toMatch(/The move is/);
+    // nothing else of the engine is shown, and none of it is in the analysis thread
+    expect(await page.locator('.evalbar, .verdict').count()).toBe(0);
+    await page.getByRole('button', { name: 'Resign' }).click();
+    await page.getByRole('button', { name: 'Yes' }).click();
+    await expect.poll(() => app.play.game.status).toBe('over');
+    await page.getByRole('button', { name: 'Rematch (switch sides)' }).click();
+    await expect.poll(() => app.play.game).toMatchObject({ status: 'playing', coached: true, you: 'black' });
+    await app.onClientMessage(quiet, { type: 'game', action: 'resign' });
+    await app.onClientMessage(quiet, { type: 'setting', key: 'play.coachTalks', value: 'every_move' });
+    const saved = app.play.game.libraryId;
+    await app.onClientMessage(quiet, { type: 'game', action: 'new' });
+    // the coach is the first choice on the tab; the bots are still there
+    expect(await page.locator('.coach-pick').getAttribute('aria-pressed')).toBe('true');
+    await page.getByRole('button', { name: 'Play the coach' }).waitFor();
+    for (const g of app.library.view().games) if (g.id === saved || /The coach/.test(`${g.white} ${g.black}`)) await app.onClientMessage(quiet, { type: 'library', action: 'remove', id: g.id });
+    await page.getByRole('tab', { name: 'Analysis board' }).click();
+    await page.waitForSelector('.layout:not(.play) .board piece');
+    expect(await page.locator('.thread').innerText()).not.toMatch(/A fork is one move/);
+  });
+
+  it('a move the review is not sure about has no label and says so; switched off, it gets one again (B11, WP 5.9)', async () => {
+    await app.onClientMessage(quiet, { type: 'load', text: '1. e4 e5 2. Nf3 Nc6 3. Bc4 Bc5 4. a4 d6' });
+    await app.onClientMessage(quiet, { type: 'nav', to: 'end' });
+    await page.waitForSelector('.layout:not(.play) .board piece');
+    await page.keyboard.press('ArrowLeft');
+    await expect.poll(() => page.locator('.verdict .badge').count(), { timeout: 15_000 }).toBe(1);
+    const node = app.session.focusNode();
+    expect(node.san).toBe('a4');
+    // as a review leaves it: looked at twice, two different answers
+    await page.waitForTimeout(2500); // past the deeper look the board takes by itself
+    app.facts.forgetLabel(app.session.state.tree.nodes[node.parent!]!.fen, 'a4');
+    delete node.judged;
+    node.unsure = true;
+    app.session.touch();
+    await expect.poll(() => page.locator('.verdict.unsure').innerText()).toMatch(/not sure about this move\. It looked twice and gave two different answers/);
+    expect(await page.locator('.verdict .badge').count()).toBe(0);
+    expect(await page.locator('.san.current').getAttribute('title')).toBe('The engine is not sure');
+    // it stays so when the board is looked at again
+    await page.keyboard.press('ArrowLeft');
+    await page.keyboard.press('ArrowRight');
+    await expect.poll(() => page.locator('.verdict.unsure').count()).toBe(1);
+    await app.onClientMessage(quiet, { type: 'setting', key: 'review.notSure', value: false });
+    await expect.poll(() => page.locator('.verdict .badge').count(), { timeout: 15_000 }).toBe(1);
+    expect(await page.locator('.verdict.unsure').count()).toBe(0);
+    await app.onClientMessage(quiet, { type: 'setting', key: 'review.notSure', value: true });
+  });
+
+  it('play from here: a position on the analysis board played on against a bot, the moves before it kept, and tried again (F11, WP 7.10)', async () => {
+    if (app.play.game.status !== 'idle') await app.onClientMessage(quiet, { type: 'game', action: 'new' });
+    const games = app.library.view().games.length;
+    await app.onClientMessage(quiet, { type: 'load', text: '1. e4 e5 2. Nf3 Nc6 3. Bc4 Bc5 *' });
+    // one step back from the end: Black to move after 3.Bc4
+    await page.keyboard.press('End');
+    await page.keyboard.press('ArrowLeft');
+    await expect.poll(() => focusFen().split(' ')[1]).toBe('b');
+    await page.getByRole('button', { name: 'Play from here', exact: true }).click();
+    const dialog = page.getByRole('dialog', { name: 'Play from here' });
+    await dialog.waitFor();
+    expect(await dialog.innerText()).toMatch(/Black to move/);
+    // the side whose turn it is, unless it is one of the owner's games; White here, so that the bot moves first
+    expect(await dialog.getByRole('radio', { name: 'Black' }).getAttribute('aria-checked')).toBe('true');
+    await dialog.getByRole('radio', { name: 'White' }).click();
+    await dialog.getByRole('combobox').selectOption('maia-600');
+    await dialog.getByRole('button', { name: 'Play', exact: true }).click();
+    await page.waitForSelector('.layout.play .board piece');
+    await expect.poll(() => app.play.game).toMatchObject({ status: 'playing', you: 'white', from: { ply: 5 }, bot: { id: 'maia-600' } });
+    await expect.poll(() => Object.keys(app.play.game.tree.nodes).length, { timeout: 15_000 }).toBe(7);
+    await expect.poll(() => page.locator('.layout.play .moves-scroll .san').count()).toBe(6);
+    expect(await page.locator('.play-side').innerText()).toMatch(/Played on from 3\. Bc4/);
+    // nothing of this game to take back yet but the bot's own move, and no clock
+    expect(await page.locator('.play-side .clock').count()).toBe(0);
+    await drag('d2', 'd3');
+    await expect.poll(() => Object.keys(app.play.game.tree.nodes).length, { timeout: 15_000 }).toBe(9);
+    expect(await page.locator('.evalbar, .verdict').count()).toBe(0);
+    // while it is being played, another one is not started over it
+    await page.getByRole('tab', { name: 'Analysis board' }).click();
+    await page.getByRole('button', { name: 'Play from here', exact: true }).click();
+    await page.getByRole('dialog', { name: 'Play from here' }).getByRole('button', { name: 'Open my game' }).click();
+    await page.waitForSelector('.layout.play');
+    await page.getByRole('button', { name: 'Resign' }).click();
+    await page.getByRole('button', { name: 'Yes' }).click();
+    await expect.poll(() => app.play.game.status).toBe('over');
+    expect(app.library.view().games.length).toBe(games);
+    await page.getByRole('button', { name: 'Try it again from there' }).click();
+    await expect.poll(() => app.play.game).toMatchObject({ status: 'playing', you: 'white', from: { ply: 5 } });
+    await expect.poll(() => Object.keys(app.play.game.tree.nodes).length, { timeout: 15_000 }).toBe(7);
+    await app.onClientMessage(quiet, { type: 'game', action: 'resign' });
+    // the analysis board was left as it was
+    await page.getByRole('button', { name: 'Back to the analysis board' }).click();
+    await page.waitForSelector('.layout:not(.play) .board piece');
+    expect(await moves()).toHaveLength(6);
+    await app.onClientMessage(quiet, { type: 'game', action: 'new' });
+  });
+
+  it('premoves: off at first; lined up while the bot thinks, played if still legal, dropped if not; and a tune for how the game ended (I20, I22, WP 7.11)', async () => {
+    const set = (key: string, value: unknown) => app.onClientMessage(quiet, { type: 'setting', key, value } as never);
+    // what the page plays: the pitches of every note
+    await page.evaluate(() => {
+      const w = window as unknown as { ccNotes: number[] };
+      w.ccNotes = [];
+      const start = OscillatorNode.prototype.start;
+      OscillatorNode.prototype.start = function (when?: number) {
+        w.ccNotes.push(Math.round(this.frequency.value));
+        return start.call(this, when);
+      };
+    });
+    const notes = async (want: 'win' | 'loss' | 'draw') => {
+      const tuned = tune(want).map((n) => Math.round(n.hz));
+      await expect.poll(() => page.evaluate(() => (window as unknown as { ccNotes: number[] }).ccNotes.join())).toContain(tuned.join());
+    };
+    const quietNow = () => page.evaluate(() => void ((window as unknown as { ccNotes: number[] }).ccNotes = []));
+    // the bot waits before each move until the test lets it play one
+    let letGo = () => {};
+    const hold = () => {
+      botWaits = new Promise((r) => (letGo = r));
+    };
+    const botPlays = (uci: string) => {
+      botMoves.push(uci);
+      const go = letGo;
+      hold();
+      go();
+    };
+    const made = () => app.play.pgn().replace(/\[[^\]]*\]/g, '').replace(/\s+/g, ' ').trim();
+    const lined = () => page.locator('.board square.current-premove:visible').count();
+    const thinking = () => expect.poll(() => app.play.game.thinking).toBe(true);
+    hold();
+    try {
+      if (app.play.game.status !== 'idle') await app.onClientMessage(quiet, { type: 'game', action: 'new' });
+      expect(app.settings.get('play.premoves')).toBe(false);
+      await app.onClientMessage(quiet, { type: 'mode', mode: 'play' });
+      await page.waitForSelector('.layout.play');
+      await app.onClientMessage(quiet, { type: 'game', action: 'start', bot: 'maia-600', color: 'white' });
+      await page.waitForSelector('.play-side .game-status');
+      // off: nothing can be lined up
+      await drag('e2', 'e4');
+      await thinking();
+      await drag('d2', 'd4');
+      await expect.poll(lined).toBe(0);
+      botPlays('e7e5');
+      await expect.poll(made).toMatch(/1\. e4 e5 \*/);
+      await page.waitForTimeout(300);
+      expect(made()).toMatch(/1\. e4 e5 \*/);
+
+      // on: the bishop's move is lined up, and played as soon as the bot has moved
+      await set('play.premoves', true);
+      await drag('g1', 'f3');
+      await thinking();
+      await drag('f1', 'c4');
+      expect(await lined()).toBe(2);
+      expect(made()).toMatch(/2\. Nf3 \*/); // nothing is sent before its turn
+      botPlays('b8c6');
+      await expect.poll(made).toMatch(/2\. Nf3 Nc6 3\. Bc4 \*/);
+      await expect.poll(lined).toBe(0);
+
+      // no longer legal: dropped, and said so
+      await drag('c4', 'f7');
+      expect(await lined()).toBe(2);
+      botPlays('d7d5');
+      await expect.poll(() => page.locator('.toast').innerText()).toMatch(/no longer legal/);
+      await expect.poll(lined).toBe(0);
+      await page.waitForTimeout(300);
+      expect(made()).toMatch(/3\. Bc4 d5 \*/);
+      expect(app.play.game.thinking).toBe(false);
+
+      // only one at a time, and a click on an empty square takes it off again
+      await drag('e4', 'd5');
+      await thinking();
+      await drag('b1', 'c3');
+      await drag('d2', 'd3');
+      expect(await lined()).toBe(2);
+      expect(await page.locator('.board square.current-premove:visible').evaluateAll((els) => els.map((e) => (e as unknown as { cgKey: string }).cgKey).sort())).toEqual(['d2', 'd3']);
+      await press('h5');
+      await expect.poll(lined).toBe(0);
+      botPlays('d8d5');
+      await expect.poll(made).toMatch(/4\. exd5 Qxd5 \*/);
+      await page.waitForTimeout(300);
+      expect(made()).toMatch(/4\. exd5 Qxd5 \*/);
+
+      // the move before it taken back: it goes too
+      await drag('c4', 'd5');
+      await thinking();
+      await drag('b1', 'c3');
+      expect(await lined()).toBe(2);
+      await page.getByRole('button', { name: /Take back/ }).click();
+      await expect.poll(made).toMatch(/4\. exd5 Qxd5 \*/);
+      await expect.poll(lined).toBe(0);
+      await page.waitForTimeout(300);
+      expect(made()).toMatch(/4\. exd5 Qxd5 \*/);
+
+      botPlays('a7a6'); // the answer to the move taken back comes too late
+      await page.waitForTimeout(200);
+      expect(made()).toMatch(/4\. exd5 Qxd5 \*/);
+
+      // a mistake is offered back first: the move lined up after it is dropped
+      await drag('a2', 'a3');
+      await thinking();
+      await drag('b1', 'c3');
+      expect(await lined()).toBe(2);
+      app.play.game.offer = { ply: 9, what: 'lets their queen take your bishop', question: 'What did their queen attack?' };
+      botPlays('d5c4');
+      await expect.poll(() => page.locator('.toast').innerText()).toMatch(/first decide about your last move/);
+      await page.waitForSelector('.undo-offer');
+      await expect.poll(lined).toBe(0);
+      expect(made()).toMatch(/5\. a3 Qxc4 \*/);
+
+      // looking back at an earlier move: nothing can be lined up there, and what was is gone
+      await drag('b1', 'c3');
+      await thinking();
+      await drag('d2', 'd3');
+      expect(await lined()).toBe(2);
+      await page.keyboard.press('ArrowLeft');
+      await expect.poll(lined).toBe(0);
+      await page.keyboard.press('ArrowRight');
+
+      // resigned: the tune of a loss
+      await quietNow();
+      await page.getByRole('button', { name: 'Resign' }).click();
+      await page.getByRole('button', { name: 'Yes' }).click();
+      await page.waitForSelector('.game-result.lost');
+      await notes('loss');
+
+      // a premoved pawn becomes a queen without a question
+      await app.onClientMessage(quiet, { type: 'game', action: 'new' });
+      expect(app.play.start('maia-600', 'white', null, { from: { rootFen: '8/k7/7P/8/8/8/8/K7 w - - 0 1', moves: [] } })).toEqual({ ok: true });
+      await page.waitForFunction(() => document.querySelectorAll('.board cg-board piece').length === 3);
+      await drag('h6', 'h7');
+      await thinking();
+      await drag('h7', 'h8');
+      expect(await lined()).toBe(2);
+      botPlays('a7a6');
+      await expect.poll(made).toMatch(/1\. h7 Ka6 2\. h8=Q \*/);
+      expect(await page.locator('.promo').count()).toBe(0);
+
+      // checkmate, and stalemate: the other two tunes
+      for (const [square, shown, want] of [['c8', '.game-result.won', 'win'], ['c7', '.game-result.drew', 'draw']] as const) {
+        await app.onClientMessage(quiet, { type: 'game', action: 'new' });
+        app.play.start('maia-600', 'white', null, { from: { rootFen: 'k7/8/1K6/8/8/8/2Q5/8 w - - 0 1', moves: [] } });
+        await page.waitForFunction(() => document.querySelectorAll('.board cg-board piece').length === 3);
+        await page.waitForSelector('.play-side .game-status');
+        await quietNow();
+        await drag('c2', square);
+        await page.waitForSelector(shown);
+        await notes(want);
+      }
+
+      // sounds off: none; and a game that was already over says nothing when the page opens
+      await set('display.sound', false);
+      await app.onClientMessage(quiet, { type: 'game', action: 'new' });
+      app.play.start('maia-600', 'white', null, { from: { rootFen: 'k7/8/1K6/8/8/8/2Q5/8 w - - 0 1', moves: [] } });
+      await page.waitForSelector('.play-side .game-status');
+      await quietNow();
+      await drag('c2', 'c8');
+      await page.waitForSelector('.game-result.won');
+      await page.waitForTimeout(400);
+      expect(await page.evaluate(() => (window as unknown as { ccNotes: number[] }).ccNotes)).toEqual([]);
+    } finally {
+      botWaits = null;
+      botMoves.length = 0;
+      letGo();
+      // the games finished here are not part of the owner's games in the tests that follow
+      for (const g of app.library.view().games) await app.onClientMessage(quiet, { type: 'library', action: 'remove', id: g.id });
+      await set('play.premoves', false);
+      await set('display.sound', true);
+      await app.onClientMessage(quiet, { type: 'game', action: 'new' });
+    }
+  });
+
   it('a mini-game: picked, its position and goal shown, played against a bot, and finished (WP 7.6)', async () => {
-    await page.getByRole('tab', { name: 'Play a bot' }).click();
+    await page.getByRole('tab', { name: 'Play', exact: true }).click();
     await page.waitForSelector('.layout.play');
     if (app.play.game.status !== 'idle') await app.onClientMessage(quiet, { type: 'game', action: 'new' });
     await page.locator('.mini', { hasText: 'Queen against pawns' }).click();
@@ -578,6 +1068,32 @@ describe('the page in a browser', () => {
     expect(app.play.game.libraryId).toBeUndefined();
     await expect.poll(() => page.getByRole('button', { name: 'Play it again' }).count()).toBe(1);
     await app.onClientMessage(quiet, { type: 'game', action: 'new' });
+  });
+
+  it('a promotion can be called off with Escape or a click beside it, and tried again; the question goes when the board moves on', async () => {
+    const pieces = () => page.locator('.board cg-board piece');
+    const promo = page.locator('.promo');
+    await app.onClientMessage(quiet, { type: 'load', text: '8/P6k/8/8/8/8/8/K7 w - - 0 1' });
+    await expect.poll(() => pieces().count()).toBe(3);
+    const moves = () => Object.keys(app.session.state.tree.nodes).length - 1;
+    await drag('a7', 'a8');
+    await promo.waitFor();
+    await page.keyboard.press('Escape');
+    await expect.poll(() => promo.count()).toBe(0);
+    expect(moves()).toBe(0);
+    await drag('a7', 'a8');
+    await promo.waitFor();
+    await page.locator('.promo-backdrop').click({ position: { x: 5, y: 300 } });
+    await expect.poll(() => promo.count()).toBe(0);
+    expect(moves()).toBe(0);
+    // another move instead, and another position while the question is open
+    await drag('a7', 'a8');
+    await promo.waitFor();
+    await app.onClientMessage(quiet, { type: 'load', text: '8/P6k/8/8/8/8/8/1K6 w - - 0 1' });
+    await expect.poll(() => promo.count()).toBe(0);
+    await drag('a7', 'a8');
+    await promo.getByRole('button', { name: 'knight' }).click();
+    await expect.poll(() => app.session.state.tree.nodes[app.session.state.focus]!.san).toBe('a8=N');
   });
 
   // ------------------------------------------------------------ Phase 5
@@ -663,6 +1179,23 @@ describe('the page in a browser', () => {
     await page.locator('.replay-bar').getByRole('button', { name: 'Stop' }).click();
     await expect.poll(() => page.locator('.replay-bar').count()).toBe(0);
     expect(app.review?.replay).toBeUndefined();
+    // play from here (F11): the position before the first moment, the owner's side picked
+    await page.locator('.moment-play').first().click();
+    const fromHere = page.getByRole('dialog', { name: 'Play from here' });
+    expect(await fromHere.getByRole('radio', { name: 'Black' }).getAttribute('aria-checked')).toBe('true');
+    await fromHere.getByRole('button', { name: 'Cancel' }).click();
+    // never from a game in progress, even one that got onto the board
+    const shownGame = app.session.state.game!.id;
+    expect(app.session.load(ongoingCc.games[1]!.fen).ok).toBe(true);
+    const refused: string[] = [];
+    const hears = { send: (m: ServerMsg) => void (m.type === 'toast' && refused.push(m.text)) };
+    await app.onClientMessage(hears, { type: 'game', action: 'start', bot: 'maia-600', color: 'white', from: app.session.state.focus });
+    await app.onClientMessage(hears, { type: 'game', action: 'coach', color: 'white', from: app.session.state.focus });
+    expect(refused).toHaveLength(2);
+    for (const r of refused) expect(r).toMatch(/game in progress on Chess\.com/);
+    expect(app.play.game.status).not.toBe('playing');
+    await app.onClientMessage(quiet, { type: 'library', action: 'open', id: shownGame });
+    await expect.poll(() => page.locator('.moment').count(), { timeout: 30_000 }).toBeGreaterThan(0);
     // the position of a Daily game in progress, pasted into the Load dialog: refused, and the board is left as it was
     const before = app.session.state.seq;
     await page.getByRole('button', { name: 'Load PGN / FEN' }).click();
@@ -682,6 +1215,176 @@ describe('the page in a browser', () => {
     await expect.poll(() => page.locator('.toast').innerText()).toMatch(/still in progress/);
     await page.getByRole('radio', { name: 'All' }).click();
     expect(await page.locator('.game-row').count()).toBe(7);
+  });
+
+  it('a video of a finished game: the saved file shows the moves, the label and the better move, with or without sound; nothing else can become one (I21, WP 12.4)', async () => {
+    const set = (key: string, value: unknown) => app.onClientMessage(quiet, { type: 'setting', key, value } as never);
+    const video = () => menu('Game', /Make a video of this game/);
+    const said = (text: RegExp) => expect.poll(() => page.locator('.toast').innerText()).toMatch(text);
+    const asked: string[] = [];
+    const onRequest = (r: { url: () => string }) => void asked.push(r.url());
+    try {
+      if (app.session.state.orientation !== 'white') await app.onClientMessage(quiet, { type: 'flip' }); // an earlier test left Black at the bottom
+      // a board that is not one of the owner's games
+      await app.onClientMessage(quiet, { type: 'load', text: '1. e4 e5 2. Bc4 Nc6 3. Qh5 Nf6 4. Qxf7# 1-0' });
+      await page.waitForFunction(() => document.querySelectorAll('.moves-scroll .san').length === 7);
+      await video();
+      await said(/Open one of your finished games/);
+      // one that has not ended
+      const game = { id: 98765, white: 'OwnerName', black: 'rival_one', result: '*', you: 'white' as const };
+      app.session.state.game = game;
+      app.session.touch();
+      await page.waitForTimeout(300);
+      await video();
+      await said(/Only a finished game/);
+      expect(await page.locator('.video-sheet').count()).toBe(0);
+      // a course's board
+      app.session.state.game = { ...game, result: '1-0' };
+      app.session.state.mode = 'course';
+      app.session.touch();
+      await page.waitForTimeout(300);
+      await video();
+      await said(/Course material is never copied/);
+      app.session.state.mode = 'analysis';
+
+      // a finished game, as a review leaves it: a blunder with its better move, and the key moment
+      const tree = app.session.state.tree;
+      const line = [tree.root];
+      while (tree.nodes[line.at(-1)!]!.children[0]) line.push(tree.nodes[line.at(-1)!]!.children[0]!);
+      tree.nodes[line[6]!]!.judged = { label: 'blunder', why: 'it allows checkmate in one', best: 'g6', sure: true } as never;
+      line.forEach((id, i) => (tree.nodes[id]!.gauge = { white: i >= 6 ? 100 : 50 }));
+      (app as unknown as { setReview: (v: unknown) => void }).setReview({ gameId: game.id, status: 'done', moments: [{ ply: 6, number: '3...', san: 'Nf6', by: 'black', fenBefore: tree.nodes[line[5]!]!.fen, label: 'blunder', why: 'it allows checkmate in one', best: 'g6', drop: 50, kind: 'mate', first: true }] });
+      // while the coach is asking about a moment, its answer stays out of a video
+      const review = app.review!;
+      (app as unknown as { setReview: (v: unknown) => void }).setReview({ ...review, replay: { index: 0, total: 1, phase: 'asking', mode: 'ask' } });
+      app.session.touch();
+      await page.waitForTimeout(300);
+      await video();
+      await said(/First finish the moment/);
+      (app as unknown as { setReview: (v: unknown) => void }).setReview(review);
+      await page.waitForTimeout(300);
+
+      await set('video.pace', 'fast');
+      await video();
+      const sheet = page.getByRole('dialog', { name: 'Make a video of this game' });
+      await sheet.waitFor();
+      const about = () => sheet.locator('.video-length').innerText();
+      const whole = await about();
+      // a part of the game is shorter; the end cannot come before the start
+      await sheet.getByLabel('From').selectOption('5');
+      expect(await about()).not.toBe(whole);
+      await sheet.getByLabel('To').selectOption('2');
+      expect(await sheet.getByLabel('From').inputValue()).toBe('2');
+      await sheet.getByLabel('From').selectOption('1');
+      await sheet.getByLabel('To').selectOption('7');
+      expect(await about()).toBe(whole);
+
+      /** Makes the video with the choices on the sheet, and saves it. */
+      const make = async () => {
+        await sheet.getByRole('button', { name: 'Make the video' }).click();
+        await sheet.getByRole('link', { name: 'Save the video' }).waitFor({ timeout: 60_000 });
+        const [download] = await Promise.all([page.waitForEvent('download'), sheet.getByRole('link', { name: 'Save the video' }).click()]);
+        expect(download.suggestedFilename()).toMatch(/^chess-game-\d{4}-\d\d-\d\d-\d{6}\.(mp4|webm)$/);
+        const bytes = readFileSync((await download.path())!);
+        const input = new Input({ formats: ALL_FORMATS, source: new BufferSource(bytes) });
+        return { bytes, seconds: await input.computeDuration(), video: await input.getPrimaryVideoTrack(), audio: await input.getPrimaryAudioTrack() };
+      };
+      /** The board in the video at a moment, and the loudest the sound gets. */
+      const frame = async (seconds: number, colour?: { square: string; rgb: [number, number, number] }) => {
+        const png = await page.evaluate(async (t) => {
+          const v = document.querySelector<HTMLVideoElement>('.video-result')!;
+          if (v.readyState < 1) await new Promise((r) => (v.onloadedmetadata = r));
+          v.currentTime = t;
+          await new Promise((r) => (v.onseeked = r));
+          await new Promise((r) => setTimeout(r, 120));
+          const c = document.createElement('canvas');
+          c.width = c.height = 960;
+          c.getContext('2d')!.drawImage(v, 88, 96, 960, 960, 0, 0, 960, 960);
+          return c.toDataURL('image/png').split(',')[1]!;
+        }, seconds);
+        return readPicture(Buffer.from(png, 'base64'), { edge: 0, colour });
+      };
+      const loudest = (bytes: Buffer) =>
+        page.evaluate(async (b64) => {
+          const data = await (await fetch(`data:application/octet-stream;base64,${b64}`)).arrayBuffer();
+          const sound = await new AudioContext().decodeAudioData(data);
+          return sound.getChannelData(0).reduce((m, x) => Math.max(m, Math.abs(x)), 0);
+        }, bytes.toString('base64'));
+
+      page.on('request', onRequest);
+      const first = await make();
+      // what it is: the right size, as long as it said, with sound
+      expect([first.video!.displayWidth, first.video!.displayHeight]).toEqual([1080, 1350]);
+      expect(first.seconds).toBeGreaterThan(6);
+      expect(Math.abs(first.seconds - Number(/(\d+):(\d+)/.exec(whole)![2]))).toBeLessThan(1);
+      expect(first.audio).not.toBeNull();
+      const peak = await loudest(first.bytes);
+      expect(peak).toBeGreaterThan(0.05);
+      expect(peak).toBeLessThanOrEqual(1);
+      // what it shows: the start, the blunder with its mark and the green arrow to the better move, the end
+      expect((await frame(0.2)).squares).toEqual(onSquares(tree.rootFen));
+      const hex = labelColor('blunder');
+      const blunder = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)) as [number, number, number];
+      const atBlunder = first.seconds - 3 - 0.61 - 0.4; // just before the last move
+      const slip = await frame(atBlunder, { square: 'f6', rgb: blunder });
+      expect(slip.coloured).toBeGreaterThan(150);
+      const green = await frame(atBlunder, { square: 'g6', rgb: [103, 168, 44] });
+      expect(green.coloured).toBeGreaterThan(300);
+      const last = await frame(first.seconds - 0.3);
+      expect(last.squares).toEqual(onSquares(tree.nodes[line[7]!]!.fen));
+      // nothing left this computer: every request went to the app's own server
+      expect(asked.filter((u) => !u.startsWith(served.url) && !/^(blob|data):/.test(u))).toEqual([]);
+      page.off('request', onRequest);
+
+      // without sound, labels and the rest of the game
+      await sheet.getByRole('button', { name: 'Change it' }).click();
+      await sheet.getByRole('radio', { name: 'None' }).click();
+      await sheet.getByLabel(/Move labels/).click();
+      await sheet.getByLabel(/The players' names/).click();
+      await sheet.getByLabel('To').selectOption('3');
+      await expect.poll(() => app.settings.get('video.sound')).toBe('off');
+      await expect.poll(() => app.settings.get('video.names')).toBe(false);
+      const second = await make();
+      expect(second.audio).toBeNull();
+      expect(second.seconds).toBeLessThan(first.seconds - 2);
+      // no labels, so no bar beside the board either: the board is in the middle
+      const bare = await page.evaluate(async () => {
+        const v = document.querySelector<HTMLVideoElement>('.video-result')!;
+        if (v.readyState < 1) await new Promise((r) => (v.onloadedmetadata = r));
+        v.currentTime = v.duration - 0.3;
+        await new Promise((r) => (v.onseeked = r));
+        await new Promise((r) => setTimeout(r, 120));
+        const c = document.createElement('canvas');
+        c.width = c.height = 960;
+        c.getContext('2d')!.drawImage(v, 60, 96, 960, 960, 0, 0, 960, 960);
+        return c.toDataURL('image/png').split(',')[1]!;
+      });
+      expect((await readPicture(Buffer.from(bare, 'base64'), { edge: 0 })).squares).toEqual(onSquares(tree.nodes[line[3]!]!.fen));
+
+      // the highlights: fewer moves; stopped half way, nothing is made and the choices come back
+      await sheet.getByRole('button', { name: 'Change it' }).click();
+      await sheet.getByLabel('To').selectOption('7');
+      const every = await about();
+      await sheet.getByRole('radio', { name: 'The highlights' }).click();
+      await expect.poll(about).not.toBe(every);
+      await set('video.pace', 'slow');
+      await sheet.getByRole('button', { name: 'Make the video' }).click();
+      await sheet.getByRole('button', { name: 'Stop' }).click();
+      await sheet.getByRole('button', { name: 'Make the video' }).waitFor();
+      expect(await sheet.locator('.error').count()).toBe(0);
+      await page.keyboard.press('Escape');
+      await expect.poll(() => page.locator('.video-sheet').count()).toBe(0);
+      // Play tab: the board there is not offered for a video, only the analysis board's game is
+      await app.onClientMessage(quiet, { type: 'mode', mode: 'play' });
+      await page.waitForSelector('.layout.play');
+      await page.getByRole('button', { name: 'Game', exact: true }).click();
+      expect(await page.getByRole('menuitem', { name: /Make a video/ }).count()).toBe(0);
+      await page.keyboard.press('Escape');
+    } finally {
+      page.off('request', onRequest);
+      app.session.state.mode = 'analysis';
+      for (const [k, v] of [['moves', 'all'], ['pace', 'normal'], ['sound', 'music'], ['labels', true], ['names', true]] as const) await set(`video.${k}`, v);
+    }
   });
 
   // ------------------------------------------------------------ Phase 6
@@ -1100,10 +1803,62 @@ describe('the page in a browser', () => {
     await app.onClientMessage(quiet, { type: 'coach', action: 'stop' });
   });
 
+  it('Practice: an opening picked there stays there and is drilled as whole lines, asked before anything is shown (D14, WP 8.20)', async () => {
+    await page.getByRole('tab', { name: /^Openings/ }).click();
+    await page.getByRole('radio', { name: 'Practice' }).click();
+    // a click on the opening chooses it, and the Practice view stays
+    await page.locator('.practice-pick .rep-pick', { hasText: 'Test White' }).first().click();
+    const setupPane = page.locator('.practice-setup');
+    await expect.poll(() => setupPane.innerText()).toMatch(/Test White[\s\S]*You play White[\s\S]*0 of \d+ lines learned/);
+    expect(await page.getByRole('radio', { name: 'Practice' }).getAttribute('aria-checked')).toBe('true');
+    await setupPane.getByRole('button', { name: 'Start' }).click();
+    const run = page.locator('.opening-card.run');
+    await expect.poll(() => app.openings.view.status).toBe('ask');
+    await expect.poll(() => run.innerText()).toMatch(/Practising\s*Test White[\s\S]*Your move\?/i);
+    // asked first: the move is nowhere, on the page or in what the server sent
+    expect(await run.innerText()).not.toMatch(/e4/);
+    expect(app.openings.view.move).toBeUndefined();
+    // a wrong move is put back and tried again
+    await drag('a2', 'a3');
+    await expect.poll(() => run.innerText()).toMatch(/Not a3\. Try once more\./);
+    await run.getByRole('button', { name: 'Hint' }).click();
+    await expect.poll(() => run.innerText()).toMatch(/Move this piece\./);
+    await run.getByRole('button', { name: 'Show me' }).click();
+    await expect.poll(() => run.innerText()).toMatch(/The move is e4: play it\./);
+    await drag('e2', 'e4');
+    await run.getByRole('button', { name: 'Continue' }).click();
+    // the app plays their move, and the next of mine is asked: every one is played, and the line ends
+    for (let i = 0; i < 12; i++) {
+      await expect.poll(() => ['ask', 'done'].includes(app.openings.view.status), { timeout: 10_000 }).toBe(true);
+      const v = app.openings.view;
+      if (v.status === 'done') break;
+      const card = app.db.getContent(v.id!) as unknown as { body: { move: { uci: string } } };
+      await drag(card.body.move.uci.slice(0, 2), card.body.move.uci.slice(2, 4));
+      await expect.poll(() => app.openings.view.line.length !== v.line.length || app.openings.view.status === 'done', { timeout: 10_000 }).toBe(true);
+    }
+    await expect.poll(() => run.innerText()).toMatch(/Line done: \d of \d right first time\.[\s\S]*To practise:\s*e4/);
+    await run.getByRole('button', { name: 'Next line' }).click();
+    await expect.poll(() => app.openings.view.status).toBe('ask');
+    // back to the choice
+    await run.getByRole('button', { name: 'Change' }).click();
+    await expect.poll(() => setupPane.count()).toBe(1);
+    // the repertoire view and back: the choice is kept
+    await page.getByRole('radio', { name: 'Repertoire' }).click();
+    await page.getByRole('radio', { name: 'Practice' }).click();
+    await expect.poll(() => setupPane.innerText()).toMatch(/Test White/);
+    await app.onClientMessage(quiet, { type: 'opening', action: 'close' });
+  });
+
   it('the opening drill: a new card shown on the board and played, the replies prepared after it, then the next card (WP 8.8)', async () => {
     // the review screen test approved the test repertoire's lines: they are the cards; the drill is the Openings tab's Practice
     await page.getByRole('tab', { name: /^Openings/ }).click();
     await page.getByRole('radio', { name: 'Practice' }).click();
+    await page.locator('.practice-pick .rep-pick', { hasText: 'Test White' }).first().click();
+    await page.getByRole('radio', { name: 'Single positions' }).click();
+    await page.getByRole('radio', { name: 'Show me first' }).click();
+    await expect.poll(() => app.settings.get('openings.newMoves')).toBe('show');
+    // a position already met in the lines would be asked: this one is new
+    await page.locator('.practice-setup').getByRole('button', { name: 'Start' }).click();
     const card = page.locator('.opening-card');
     await expect.poll(() => card.innerText()).toMatch(/A new position: here you play the move shown/);
     const first = app.openings.view;
@@ -1120,6 +1875,8 @@ describe('the page in a browser', () => {
     await expect.poll(() => app.openings.view.id).not.toBe(first.id);
     expect(['learn', 'ask']).toContain(app.openings.view.status);
     await app.onClientMessage(quiet, { type: 'opening', action: 'close' });
+    await app.onClientMessage(quiet, { type: 'setting', key: 'openings.drill', value: 'lines' });
+    await app.onClientMessage(quiet, { type: 'setting', key: 'openings.newMoves', value: 'ask' });
   });
 
   it('chapters: approved one at a time, walked to on the Openings tab, drilled alone; then the repertoire removed (D11, WP 8.13–8.15)', async () => {
@@ -1148,13 +1905,17 @@ describe('the page in a browser', () => {
     await expect.poll(() => page.locator('.rep-walk').innerText()).toMatch(/1\.\s*f3\s*f6[\s\S]*Chapter\s*Against 1\.\.\.Nf6[\s\S]*Your move\s*b3/i);
     // the drill kept to the approved chapter: its first new card
     await page.getByRole('radio', { name: 'Practice' }).click();
-    const scope = page.getByLabel('What to practise');
-    await expect.poll(() => scope.locator('option').allInnerTexts()).toContain('Against 1...d5 · 3 new');
-    await scope.selectOption(`${id}|Against 1...d5`);
+    const pick = page.locator('.practice-pick');
+    await pick.locator('.rep-pick', { hasText: 'Two chapters' }).click();
+    // the chapter that waits for a yes says so, and the yes is one click away
+    await pick.locator('.rep-pick', { hasText: 'Against 1...Nf6' }).click();
+    await expect.poll(() => page.locator('.practice-setup').innerText()).toMatch(/This line has passed every check\. It needs your yes[\s\S]*Approve it and start/);
+    await pick.locator('.rep-pick', { hasText: 'Against 1...d5' }).click();
     await expect.poll(() => app.openings.view.scope).toEqual({ repertoire: id, chapters: ['Against 1...d5'] });
-    await page.getByRole('button', { name: 'Start' }).click();
-    await expect.poll(() => app.openings.view.status).toBe('learn');
-    expect(app.openings.view).toMatchObject({ repertoire: 'Two chapters', chapter: 'Against 1...d5', move: { san: 'Nf3' } });
+    await expect.poll(() => page.locator('.practice-setup').innerText()).toMatch(/0 of 1 line learned/);
+    await page.locator('.practice-setup').getByRole('button', { name: 'Start' }).click();
+    await expect.poll(() => app.openings.view.status).toBe('ask');
+    expect(app.openings.view).toMatchObject({ repertoire: 'Two chapters', chapter: 'Against 1...d5', line: [], run: { why: 'new', total: 3 } });
     await expect.poll(() => page.locator('.under-board .turn').innerText()).toMatch(/Two chapters\s*· Against 1\.\.\.d5/);
     await app.onClientMessage(quiet, { type: 'opening', action: 'scope', repertoire: null });
     // removed for good, from the review screen, logged
@@ -1182,7 +1943,10 @@ describe('the page in a browser', () => {
     await page.locator('.eg-pick', { hasText: 'Their king in the corner' }).click();
     const side = page.locator('.eg-side');
     await expect.poll(() => side.innerText()).toMatch(/Queen and king against king · Their king in the corner[\s\S]*White to play: give mate\./);
-    // Qc7 is stalemate: the go ends there, with the move that kept the win
+    // Qc7 is stalemate: held back once with a question (I8); played again, the go ends there, with the move that kept the win
+    await drag('c5', 'c7');
+    await expect.poll(() => page.locator('.puzzle-says').innerText()).toMatch(/^Wait\. After Qc7, is their king in check/);
+    expect(app.endgames.view.fen).toBe('k7/8/1K6/2Q5/8/8/8/8 w - - 0 1');
     await drag('c5', 'c7');
     await expect.poll(() => page.locator('.puzzle-says').innerText()).toBe('Qc7 lets the win go: stalemate.');
     expect(await side.innerText()).toMatch(/The move that kept it:/);
@@ -1205,6 +1969,154 @@ describe('the page in a browser', () => {
     expect(await page.getByRole('button', { name: 'Show the idea' }).count()).toBe(0);
     expect(await page.getByRole('button', { name: 'Ask the coach' }).count()).toBe(0);
     await app.onClientMessage(quiet, { type: 'endgame', action: 'close' });
+  });
+
+  it('the Lessons tab: an example walked through, a problem solved, a model game that asks for a move, and the board-vision drills (F1, F5, I5, F7)', async () => {
+    // the gates over the pack are its own test (lessons.engine.test.ts): here one lesson and one game are simply live
+    const l = app.lessonPack.lessons().find((x) => x.id === 'opening-principles')!;
+    const g = app.lessonPack.games().find((x) => x.id === 'legal-saint-brie')!;
+    const live = (type: string, body: object) => ({ type, status: 'live', source: 'file:content/lessons.json', licence: 'project', level: '400–700', engine: 'test', gates: [], body }) as never;
+    for (const [n, step] of l.steps.entries()) {
+      if (step.kind === 'worked_example' || step.kind === 'endgame') continue;
+      for (const [i, p] of (step.problems ?? []).entries()) app.db.saveContent(problemKey(l.id, n, i), live('lesson_problem', { ...problemPuzzle(p, l.motif), free: p.free, ask: p.ask }));
+    }
+    app.db.saveContent(`lesson:${l.id}`, live('lesson', { ...l, order: 0, fen: START_FEN }));
+    app.db.saveContent(`model_game:${g.id}`, live('model_game', { ...g, order: 0, fen: START_FEN }));
+    app.lessons.refresh();
+    await page.getByRole('tab', { name: 'Lessons' }).click();
+    await expect.poll(() => app.mode).toBe('lessons');
+    const step = page.locator('.lesson-step');
+    const start = async (title: string) => page.locator('.eg-pick', { hasText: title }).first().click();
+
+    // the worked example: its words change with the moves, by the button and by the arrow keys
+    await start(l.title);
+    await expect.poll(() => step.innerText()).toContain(l.title);
+    const first = await step.innerText();
+    await page.getByRole('button', { name: 'Next move' }).click();
+    await expect.poll(() => app.lessons.view.fen).toMatch(/^rnbqkbnr\/pppppppp\/8\/8\/4P3/);
+    await expect.poll(() => step.innerText()).not.toBe(first);
+    await page.keyboard.press('ArrowRight');
+    await expect.poll(() => app.lessons.view.fen).toMatch(/^rnbqkbnr\/pppp1ppp\/8\/4p3\/4P3/);
+    await page.keyboard.press('ArrowLeft');
+    await expect.poll(() => app.lessons.view.fen).toMatch(/^rnbqkbnr\/pppppppp\/8\/8\/4P3/);
+
+    // the last step: castling is asked for and played; the answer is nowhere on the page before that
+    await page.locator('.lesson-steps button').nth(3).click();
+    await expect.poll(() => step.innerText()).toMatch(/which job is left\?/);
+    expect(await step.innerText()).not.toMatch(/O-O|castl/i);
+    await drag('e1', 'g1');
+    await expect.poll(() => app.lessons.view.phase, { timeout: 30_000 }).toBe('right');
+    await expect.poll(() => page.locator('.lessons-tab .puzzle-says.good').count()).toBeGreaterThan(0);
+
+    // the model game stops at its marked move and waits for it
+    await start(g.title);
+    await expect.poll(() => step.innerText()).toContain('Legall de Kermeur');
+    for (let i = 0; i < 40 && app.lessons.view.phase !== 'solve'; i++) {
+      await page.keyboard.press('ArrowRight');
+      await sleep(60);
+    }
+    expect(app.lessons.view.phase).toBe('solve');
+    const waits = app.lessons.view.fen;
+    await page.keyboard.press('ArrowRight');
+    await sleep(200);
+    expect(app.lessons.view.fen).toBe(waits);
+
+    // find the square: the square asked for is clicked, and it counts
+    await start('Find the square');
+    const asked = await page.locator('.puzzle-task .vision-square').innerText();
+    await page.locator(`[data-square="${asked}"]`).click();
+    await expect.poll(() => page.locator('.vision-score .good').innerText()).toMatch(/1/);
+    await page.getByRole('button', { name: 'Stop', exact: true }).click();
+    // knight hops: every square, no more, checked together
+    await start('Knight hops');
+    const from = await page.locator('.puzzle-task .vision-square').innerText();
+    const hops = legalMoves(mustPosition(`${knightAlone(from)} w - - 0 1`)).filter((m) => m.from === from).map((m) => m.to);
+    for (const q of hops) await page.locator(`[data-square="${q}"]`).click();
+    await page.getByRole('button', { name: 'Check', exact: true }).click();
+    await expect.poll(() => page.locator('.lessons-tab .puzzle-says.good').count()).toBe(1);
+    await page.getByRole('button', { name: 'Stop', exact: true }).click();
+  });
+
+  it('the Today tab: a short session from its plan to the summary and the note, with the host beside it, and the next visit remembers it (F3, F8, G4; WP 11.1, 11.2)', async () => {
+    // one lost game not looked at and one puzzle from the owner's games: that is the plan
+    const game = app.db.addGame({ site: 'chesscom', siteId: 'today-1', white: 'OwnerChessCom', black: 'rival_today', whiteRating: 500, blackRating: 510, you: 'white', result: '0-1', ending: 'resign', timeClass: 'rapid', timeControl: '900+10', rated: true, playedAt: new Date(Date.now() - 86_400_000).toISOString(), pgn: '[White "OwnerChessCom"]\n[Black "rival_today"]\n[Result "0-1"]\n\n1. e4 e5 2. Nf3 Nc6 0-1', moves: ['e4', 'e5', 'Nf3', 'Nc6'] } as never) && app.db.findGame('chesscom', 'today-1')!;
+    app.today.dismiss();
+    await page.getByRole('tab', { name: 'Today' }).click();
+    await expect.poll(() => app.mode).toBe('today');
+    const main = page.locator('.today-main');
+    await expect.poll(() => page.locator('.plan').count()).toBeGreaterThanOrEqual(2);
+    expect(await main.innerText()).toMatch(/against rival_today, lost/);
+    // the time is a setting: less of it, shorter plans
+    await page.locator('.today-time').getByText('15 min').click();
+    await expect.poll(() => app.settings.get('study.minutes')).toBe(15);
+
+    // the host answers a question about the plan, without the label of a chess lesson (its greeting: today.engine.test.ts)
+    await app.onClientMessage(quiet, { type: 'setting', key: 'study.greet', value: false });
+    await app.onClientMessage(quiet, { type: 'coach', action: 'start' });
+    coach!.steps.push(async (a, ev) => void (await a.tools.say({ seq: ev.seq, kind: 'general', text: 'Today starts with the game you lost.', claims: [] })));
+    await page.locator('.ask textarea').fill('What first?');
+    await page.keyboard.press('Enter');
+    await expect.poll(() => page.locator('.msg-coach').last().innerText()).toMatch(/starts with the game you lost/);
+    expect(await page.locator('.msg-coach').last().innerText()).not.toMatch(/General chess knowledge|not checked/i);
+
+    // the session: its bar leads from tab to tab
+    const plan = app.today.view().plans.find((p) => p.steps[0]!.kind === 'review')!;
+    await page.locator('.plan', { hasText: plan.name }).getByRole('button', { name: /^Start/ }).click();
+    const bar = page.locator('.session-bar');
+    await expect.poll(() => bar.innerText()).toMatch(new RegExp(`Step 1 of ${plan.steps.length}[\\s\\S]*rival_today`));
+    expect(app.session.state.game?.id).toBe(game);
+    await page.getByRole('button', { name: 'Skip', exact: true }).click(); // the owner's own review, this time left out
+    for (let i = 1; i < plan.steps.length; i++) {
+      await bar.getByRole('button', { name: 'Next step' }).click();
+      await expect.poll(() => bar.innerText()).toMatch(new RegExp(`Step ${i + 1} of`));
+      expect(app.mode).not.toBe('today');
+    }
+    await bar.getByRole('button', { name: /^(Enough for today|Finish)/ }).first().click();
+    await expect.poll(() => app.mode).toBe('today');
+    const over = page.locator('.today-session');
+    await expect.poll(() => over.innerText()).toMatch(/Done for today/);
+    expect(await bar.count()).toBe(0);
+    await page.getByLabel('A note for next time').fill('Look for their checks first.');
+    await page.getByRole('button', { name: 'Show me the plans again' }).click();
+    await expect.poll(() => page.locator('.today-last').innerText()).toMatch(/Your note: Look for their checks first\./);
+    await app.onClientMessage(quiet, { type: 'setting', key: 'study.minutes', value: 30 });
+    await app.onClientMessage(quiet, { type: 'setting', key: 'study.greet', value: true });
+    app.db.deleteGame(game as number);
+  });
+
+  it('a backup made in the settings window, looked into, asked to be restored, and called off (WP 12.2)', async () => {
+    await page.getByRole('button', { name: 'Settings', exact: true }).click();
+    await page.getByRole('tab', { name: 'Backup' }).click();
+    await page.getByRole('button', { name: 'Back up now' }).click();
+    const list = page.locator('.backup-list li');
+    await expect.poll(() => list.count()).toBe(1);
+    expect(app.backups.files()).toHaveLength(1);
+    await list.first().getByRole('button', { name: /^Restore the backup of/ }).click();
+    await expect.poll(() => page.locator('.backup-look').innerText()).toMatch(/It has [\d,]+ games? and [\d,]+ answers?/);
+    await page.getByRole('button', { name: 'Restore at the next start' }).click();
+    await expect.poll(() => page.locator('.backup-note').innerText()).toMatch(/is restored when the server starts again/);
+    await page.getByRole('button', { name: 'Do not restore it' }).click();
+    await expect.poll(() => page.locator('.backup-note').count()).toBe(0);
+    expect(app.backups.view().pending).toBeUndefined();
+    await page.keyboard.press('Escape');
+  });
+
+  it('five pieces or fewer on the analysis board: every move with its exact result, and off as a setting (I8)', async () => {
+    await page.getByRole('button', { name: 'Load PGN / FEN' }).click();
+    await page.locator('.modal textarea').fill('k7/8/1K6/2Q5/8/8/8/8 w - - 0 1');
+    await page.getByRole('button', { name: 'Load', exact: true }).click();
+    const pane = page.locator('.tablebase');
+    await expect.poll(() => pane.innerText(), { timeout: 30_000 }).toMatch(/White to move: a win with best play/);
+    expect(await page.locator('.tb-group.draw').innerText()).toMatch(/c7 stalemate/);
+    // a click plays the move: checkmate, and a finished game has nothing left to look up
+    await page.locator('.tb-group.win .tb-move').first().click();
+    await expect.poll(() => mustPosition(focusFen()).isCheckmate()).toBe(true);
+    await expect.poll(() => pane.count()).toBe(0);
+    await page.keyboard.press('ArrowLeft');
+    await expect.poll(() => pane.count()).toBe(1);
+    await pane.getByRole('button', { name: 'Hide' }).click();
+    await expect.poll(() => pane.count()).toBe(0);
+    expect(app.settings.get('tablebase.show')).toBe(false);
   });
 
   it('a game against the repertoire: where it left, what the repertoire plays there; results per line on My games (WP 8.10)', async () => {

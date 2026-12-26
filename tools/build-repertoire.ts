@@ -6,14 +6,17 @@
 //                                                     every gate; the lines wait for the owner's approval
 //   npm run content:build -- remove <id> --yes        remove a repertoire for good (logged first)
 //
+// An outline may ask for the second book (D124: the strong Lichess players' games where the masters hardly
+// played) and hold picked lines (D125); its "budget" replaces the setting.
+//
 // Long engine work and thousands of paced explorer calls (hours, the first time): on mains power (it
 // pauses on battery; --battery runs anyway). Stop it with Ctrl+C and run it again: every answer is kept,
 // so it picks up where it was. CHESS_COACH_DATA picks the data folder.
 
 import path from 'node:path';
 import { readFileSync } from 'node:fs';
-import { EXPLORER_SPEEDS, REPLY_FLOOR, buildProfile, compileLadder, depthFor, gapWords, levelBuckets, type ConceptLadderFile, type VocabularyLevel } from '@chess-coach/core';
-import { levelReplies, mastersBook, otherJob, outlineFiles } from '../packages/server/src/book.ts';
+import { EXPLORER_SPEEDS, buildProfile, compileLadder, depthFor, gapWords, levelBuckets, type ConceptLadderFile, type VocabularyLevel } from '@chess-coach/core';
+import { bookRules, levelReplies, mastersBook, otherJob, outlineFiles, strongBook } from '../packages/server/src/book.ts';
 import { config } from '../packages/server/src/config.ts';
 import { ContentDesk } from '../packages/server/src/content-desk.ts';
 import { Db } from '../packages/server/src/db.ts';
@@ -118,6 +121,7 @@ const reps = new RepertoireService({
   engine,
   replies: async () => null,
   book: mastersBook(explorer),
+  strong: strongBook(explorer, () => Number(settings.get<string>('repertoire.strongFrom'))),
   level: levelReplies(explorer, () => ({ ratings, speeds })),
   openingName: (fens) => names.lookup(fens)?.name,
   words: { facts, ladder, vocabulary: () => settings.get<VocabularyLevel>('coach.vocabulary') },
@@ -160,20 +164,20 @@ const wait = async (): Promise<'go' | 'stop'> => {
   }
 };
 const minutes = () => `${Math.round((Date.now() - started) / 60_000)} min`;
-const budget = settings.get<number>('repertoire.outlineLines');
-console.log(`building ${outline.name}: up to ${budget} lines, ${settings.get<string>('repertoire.buildDepth')} of my moves deep, every move in at least ${settings.get<number>('repertoire.bookMinGames')} of the masters' games`);
+const rules = bookRules(settings);
+const budget = outline.budget ?? rules.budget;
+const picked = outline.chapters.reduce((a, c) => a + c.lines.length, 0);
+console.log(
+  `building ${outline.name}: up to ${budget} lines, ${rules.depth} of my moves deep, every move in at least ${rules.minGames} of the masters' games` +
+    (outline.secondBook ? ` or, where they hardly played, of the games of Lichess players rated ${rules.strongFrom}+ (rapid and classical; the second book)` : '') +
+    (picked ? `; ${picked} picked lines` : ''),
+);
 let exit = 0;
 try {
   const r = await reps.buildFromOutline(outline, {
+    ...rules,
     hash: entry.hash,
     level: band?.band ?? '400–700',
-    depth: Number(settings.get<string>('repertoire.buildDepth')),
-    budget,
-    minGames: settings.get<number>('repertoire.bookMinGames'),
-    outlineReach: settings.get<number>('repertoire.outlineReach'),
-    bookRule: { minCovered: settings.get<number>('repertoire.bookCovered'), flagShare: settings.get<number>('repertoire.flagShare'), floor: settings.get<number>('repertoire.bookFloor') },
-    levelRule: { minCovered: settings.get<number>('repertoire.minCovered'), flagShare: settings.get<number>('repertoire.flagShare'), floor: REPLY_FLOOR },
-    batch: 16,
     wait,
     progress: (p) => process.stderr.write(`\r  ${minutes()}: ${p.lines} lines, ${p.prepared} positions prepared, ${p.waiting} waiting; engine ${engine.stats.searches} searches (${engine.stats.cacheHits} kept)          `),
   });

@@ -11,7 +11,7 @@ import type { Color, Shape } from '@chess-coach/core';
 import { Board } from './Board.tsx';
 import { BoardCoach } from './OpeningCoach.tsx';
 import { San } from './San.tsx';
-import { send, setting, type Store } from './store.ts';
+import { ofThisGo, send, setting, type Store } from './store.ts';
 
 const ARROW_STYLES: Shape['style'][] = ['idea', 'move'];
 const other = (c: Color): Color => (c === 'white' ? 'black' : 'white');
@@ -191,7 +191,7 @@ export function SafetyPanels({ s, sets }: { s: Store; sets: React.ReactNode }) {
           </section>
         )}
         {/* the drill coach sees this board and can be asked any time; it never rules for the owner (D105) */}
-        {v.status !== 'idle' && v.id !== undefined && <BoardCoach s={s} shows="this safety check" thread={(m) => m.drill === v.id} suggestions={asking ? ['What should I look at after this move?'] : ['Why is it safe, or not?']} />}
+        {v.status !== 'idle' && v.id !== undefined && <BoardCoach s={s} shows="this safety check" thread={ofThisGo(v)} suggestions={asking ? ['What should I look at after this move?'] : ['Why is it safe, or not?']} />}
       </aside>
     </main>
   );

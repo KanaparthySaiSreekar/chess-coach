@@ -185,7 +185,7 @@ export function tagMistake(input: TagInput): MistakeTag {
     const after = info ? parsePosition(info.fenAfter) : null;
     const replyMove = after && g.line[1] ? anyToMove(after, g.line[1]) : null;
     const taken = after && replyMove && 'from' in replyMove ? after.board.get(replyMove.to) : undefined;
-    what = taken ? (boardStep === 'seemed_safe' ? `lost ${article(taken.role)} that looked defended` : `hung ${article(taken.role)}`) : g.playedDelta < 0 ? 'lost material' : 'gave up the advantage';
+    what = taken ? (boardStep === 'seemed_safe' ? `lost ${article(taken.role)} that looked defended` : `hung ${article(taken.role)}`) : g.playedDelta < 0 ? 'lost material' : (g.lost ?? '').includes('an equal position') ? 'gave up an equal position' : (g.lost ?? '').includes('a bad position') ? 'made a bad position worse' : 'gave up the advantage';
   }
   return { step: hurried(input.clock) ? 'time' : boardStep, boardStep, motifs, what };
 }

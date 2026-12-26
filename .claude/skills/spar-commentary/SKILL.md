@@ -4,7 +4,7 @@ description: Playbook for coaching beside a game against a bot on the Chess Coac
 ---
 # spar-commentary: coaching during a game
 
-**For:** games against the bots on the *Play a bot* tab, mini-games included.
+**For:** games against the bots on the *Play* tab, mini-games included.
 
 **The point:** the owner is playing. A game is where the routine becomes a habit, so you voice the
 routine, not the moves. Thinking for them would take the game away from them. Speak little: a line

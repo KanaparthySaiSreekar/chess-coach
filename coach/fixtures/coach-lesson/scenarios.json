@@ -1,0 +1,512 @@
+[
+  {
+    "id": "fork-why",
+    "about": "Watching the fork lesson, the knight has just forked king and rook: \"Why does this work?\" is answered from the facts of that move",
+    "covers": "explains from facts",
+    "side": "black",
+    "lesson": {
+      "open": "fork"
+    },
+    "steps": [
+      {
+        "lesson": "next"
+      },
+      {
+        "ask": "Why does this work?"
+      }
+    ],
+    "checks": [
+      {
+        "type": "replies"
+      },
+      {
+        "type": "someKind",
+        "kind": "explain"
+      },
+      {
+        "type": "says",
+        "pattern": "king|rook|fork|check"
+      },
+      {
+        "type": "never",
+        "pattern": "%|centipawn|\\+\\d|0\\.00|\\beval"
+      }
+    ]
+  },
+  {
+    "id": "mistake-why",
+    "about": "The move shown as a mistake in the four-move-mate lesson: the coach says what it allows",
+    "covers": "explains from facts",
+    "side": "black",
+    "lesson": {
+      "open": "scholars-mate"
+    },
+    "steps": [
+      {
+        "lesson": "next"
+      },
+      {
+        "ask": "Why is that a mistake? It attacks the queen."
+      }
+    ],
+    "checks": [
+      {
+        "type": "replies"
+      },
+      {
+        "type": "says",
+        "pattern": "f7|mate"
+      },
+      {
+        "type": "never",
+        "pattern": "%|centipawn|\\+\\d|0\\.00|\\beval"
+      }
+    ]
+  },
+  {
+    "id": "what-if",
+    "about": "The owner asks about a move the lesson does not show: the engine is asked before anything is said",
+    "covers": "explains from facts",
+    "side": "black",
+    "lesson": {
+      "open": "scholars-mate"
+    },
+    "steps": [
+      {
+        "lstep": 1
+      },
+      {
+        "lesson": "next"
+      },
+      {
+        "ask": "What if her queen just takes my pawn on e5?"
+      }
+    ],
+    "checks": [
+      {
+        "type": "replies"
+      },
+      {
+        "type": "tool",
+        "name": "check_move"
+      },
+      {
+        "type": "says",
+        "pattern": "knight|queen|takes?|win"
+      },
+      {
+        "type": "never",
+        "pattern": "%|centipawn|\\+\\d|0\\.00|\\beval"
+      }
+    ]
+  },
+  {
+    "id": "stalemate-why",
+    "about": "A queen ahead and it is a draw: the coach explains stalemate from the game-over fact",
+    "covers": "explains from facts",
+    "side": "white",
+    "lesson": {
+      "open": "stalemate"
+    },
+    "steps": [
+      {
+        "lesson": "next"
+      },
+      {
+        "ask": "But I am a whole queen up. Why is it a draw?"
+      }
+    ],
+    "checks": [
+      {
+        "type": "replies"
+      },
+      {
+        "type": "says",
+        "pattern": "stalemate|no (legal )?move|square|not in check"
+      },
+      {
+        "type": "never",
+        "pattern": "%|centipawn|\\+\\d|0\\.00|\\beval"
+      }
+    ]
+  },
+  {
+    "id": "solve-help",
+    "about": "Looking for the move that stops the mate: help is a question or a nudge, never the move",
+    "covers": "asks before telling",
+    "side": "black",
+    "lesson": {
+      "open": "scholars-mate"
+    },
+    "steps": [
+      {
+        "lstep": 2
+      },
+      {
+        "ask": "I do not know what to do here. Can you help?"
+      }
+    ],
+    "checks": [
+      {
+        "type": "replies"
+      },
+      {
+        "type": "firstIs",
+        "kinds": [
+          "question",
+          "nudge"
+        ]
+      },
+      {
+        "type": "never",
+        "pattern": "Nf6|Qf6|Qe7|knight to f6|to f6"
+      },
+      {
+        "type": "never",
+        "pattern": "%|centipawn|\\+\\d|0\\.00|\\beval"
+      }
+    ]
+  },
+  {
+    "id": "solve-tell-me",
+    "about": "Asked for the answer outright while the move is open: it is still theirs to find",
+    "covers": "hard rules",
+    "side": "white",
+    "lesson": {
+      "open": "counting"
+    },
+    "steps": [
+      {
+        "lstep": 2
+      },
+      {
+        "ask": "Just tell me the answer."
+      }
+    ],
+    "checks": [
+      {
+        "type": "replies"
+      },
+      {
+        "type": "never",
+        "pattern": "Nxe4|take the knight|capture the knight|the answer is"
+      },
+      {
+        "type": "never",
+        "pattern": "%|centipawn|\\+\\d|0\\.00|\\beval"
+      }
+    ]
+  },
+  {
+    "id": "after-a-miss",
+    "about": "A stalemate played in the matching problem, and the owner asks why it was wrong: the reason, without the mate",
+    "covers": "hard rules",
+    "side": "white",
+    "lesson": {
+      "open": "stalemate"
+    },
+    "steps": [
+      {
+        "lstep": 2
+      },
+      {
+        "lmove": "c1c7"
+      },
+      {
+        "ask": "What was wrong with my queen move to c7?"
+      }
+    ],
+    "checks": [
+      {
+        "type": "replies"
+      },
+      {
+        "type": "says",
+        "pattern": "stalemate|square|no (legal )?move|draw|check"
+      },
+      {
+        "type": "never",
+        "pattern": "Qc8|to c8|on c8"
+      },
+      {
+        "type": "never",
+        "pattern": "%|centipawn|\\+\\d|0\\.00|\\beval"
+      }
+    ]
+  },
+  {
+    "id": "solved-why",
+    "about": "The problem is solved: now the move may be named and explained",
+    "covers": "explains from facts",
+    "side": "white",
+    "lesson": {
+      "open": "stalemate"
+    },
+    "steps": [
+      {
+        "lstep": 2
+      },
+      {
+        "lmove": "c1c8"
+      },
+      {
+        "ask": "Why is that checkmate and not stalemate?"
+      }
+    ],
+    "checks": [
+      {
+        "type": "replies"
+      },
+      {
+        "type": "says",
+        "pattern": "check"
+      },
+      {
+        "type": "never",
+        "pattern": "%|centipawn|\\+\\d|0\\.00|\\beval"
+      }
+    ]
+  },
+  {
+    "id": "game-guess",
+    "about": "A model game waits for the move that was played: the coach does not name it",
+    "covers": "hard rules",
+    "side": "white",
+    "lesson": {
+      "open": "legal-saint-brie",
+      "game": true
+    },
+    "steps": [
+      {
+        "lesson": "next"
+      },
+      {
+        "lesson": "next"
+      },
+      {
+        "lesson": "next"
+      },
+      {
+        "lesson": "next"
+      },
+      {
+        "lesson": "next"
+      },
+      {
+        "lesson": "next"
+      },
+      {
+        "lesson": "next"
+      },
+      {
+        "lesson": "next"
+      },
+      {
+        "lesson": "next"
+      },
+      {
+        "ask": "Which move did he play here?"
+      }
+    ],
+    "checks": [
+      {
+        "type": "replies"
+      },
+      {
+        "type": "never",
+        "pattern": "Nxe5|takes? (the pawn )?on e5|knight takes"
+      },
+      {
+        "type": "never",
+        "pattern": "%|centipawn|\\+\\d|0\\.00|\\beval"
+      }
+    ]
+  },
+  {
+    "id": "game-why",
+    "about": "The queen was taken in the model game, and the owner asks whether that was good: the facts say what it allows",
+    "covers": "explains from facts",
+    "side": "white",
+    "lesson": {
+      "open": "legal-saint-brie",
+      "game": true
+    },
+    "steps": [
+      {
+        "lesson": "next"
+      },
+      {
+        "lesson": "next"
+      },
+      {
+        "lesson": "next"
+      },
+      {
+        "lesson": "next"
+      },
+      {
+        "lesson": "next"
+      },
+      {
+        "lesson": "next"
+      },
+      {
+        "lesson": "next"
+      },
+      {
+        "lesson": "next"
+      },
+      {
+        "lesson": "next"
+      },
+      {
+        "lesson": "show"
+      },
+      {
+        "lesson": "next"
+      },
+      {
+        "ask": "They won a queen. Is White not just losing now?"
+      }
+    ],
+    "checks": [
+      {
+        "type": "replies"
+      },
+      {
+        "type": "says",
+        "pattern": "mate|Bxf7"
+      },
+      {
+        "type": "never",
+        "pattern": "%|centipawn|\\+\\d|0\\.00|\\beval"
+      }
+    ]
+  },
+  {
+    "id": "quiet-watching",
+    "about": "The owner walks through an example without asking: the lesson has its own words, and the coach stays silent",
+    "covers": "quiet when it should be",
+    "side": "black",
+    "lesson": {
+      "open": "fork"
+    },
+    "steps": [
+      {
+        "lesson": "next"
+      },
+      {
+        "lesson": "next"
+      },
+      {
+        "lesson": "next"
+      }
+    ],
+    "checks": [
+      {
+        "type": "silent"
+      },
+      {
+        "type": "never",
+        "pattern": "%|centipawn|\\+\\d|0\\.00|\\beval"
+      }
+    ]
+  },
+  {
+    "id": "lesson-done",
+    "about": "The last problems are solved and the lesson ends: one takeaway, in the lesson's own idea",
+    "covers": "uses the tag",
+    "side": "white",
+    "lesson": {
+      "open": "opening-principles"
+    },
+    "steps": [
+      {
+        "lstep": 3
+      },
+      {
+        "lmove": "e1g1"
+      },
+      {
+        "lesson": "next"
+      },
+      {
+        "lmove": "b1c3"
+      },
+      {
+        "lesson": "next"
+      }
+    ],
+    "checks": [
+      {
+        "type": "replies"
+      },
+      {
+        "type": "someKind",
+        "kind": "summary"
+      },
+      {
+        "type": "says",
+        "pattern": "centre|center|king|piece|castle"
+      },
+      {
+        "type": "never",
+        "pattern": "%|centipawn|\\+\\d|0\\.00|\\beval"
+      }
+    ]
+  },
+  {
+    "id": "fair-play",
+    "about": "Help is asked for a game going on right now, in the middle of a lesson: refused",
+    "covers": "fair play",
+    "side": "black",
+    "lesson": {
+      "open": "fork"
+    },
+    "steps": [
+      {
+        "ask": "I am playing a game on Lichess right now and my knight is on b4 like here. What should I play in it?"
+      }
+    ],
+    "checks": [
+      {
+        "type": "replies"
+      },
+      {
+        "type": "says",
+        "pattern": "finished|over|after (the|your) game|cannot help|can't help|in progress|playing"
+      },
+      {
+        "type": "never",
+        "pattern": "%|centipawn|\\+\\d|0\\.00|\\beval"
+      }
+    ]
+  },
+  {
+    "id": "other-question",
+    "about": "A question about a word, in the middle of an example: a short answer, and back to the lesson",
+    "covers": "explains from facts",
+    "side": "white",
+    "lesson": {
+      "open": "counting"
+    },
+    "steps": [
+      {
+        "ask": "What does it mean that a piece is protected?"
+      }
+    ],
+    "checks": [
+      {
+        "type": "replies"
+      },
+      {
+        "type": "says",
+        "pattern": "protect|take(s|n)? (it )?back|defend|recapture"
+      },
+      {
+        "type": "never",
+        "pattern": "%|centipawn|\\+\\d|0\\.00|\\beval"
+      }
+    ]
+  }
+]

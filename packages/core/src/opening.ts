@@ -6,7 +6,7 @@
 
 import { describeMove, mustPosition, parsePosition, positionKey, sanToMove, uciToMove, type Color } from './chess.ts';
 import type { GateResult } from './content.ts';
-import { lineSteps, type RepLine, type WordsBy } from './repertoire.ts';
+import { lineSteps, type LineStep, type RepLine, type WordsBy } from './repertoire.ts';
 import type { TrapItem } from './trap.ts';
 
 export type OpeningCard = {
@@ -38,6 +38,8 @@ export type OpeningCard = {
   order?: number;
   /** a line built from the book: how many of the masters' games played my move here (its grounding) */
   book?: number;
+  /** where the masters hardly played it: the strong players' games (the second book, D124) */
+  strong?: number;
 };
 
 /**
@@ -83,6 +85,7 @@ export function openingCards(repertoire: number, lines: readonly RepLine[], word
           chapters: line.chapter ? [line.chapter] : undefined,
           order,
           book: line.book?.[s.index],
+          strong: line.strong?.[s.index],
         };
         cards.set(key, card);
       }
@@ -140,4 +143,74 @@ export function trapCard(t: TrapItem): OpeningCard {
     trap: { name: t.name, kind: t.kind, hope: t.hope?.san },
     accepted: t.accepted,
   };
+}
+
+// ------------------------------------------------------------ whole lines (D14, WP 8.20)
+
+/** A repertoire line as it is practised whole: from the start to the owner's depth, ending on a move of theirs. */
+export type DrillLine = {
+  repertoire: number;
+  colour: Color;
+  /** the line's start and moves as one string: what its practice is recorded under */
+  key: string;
+  startFen: string;
+  steps: LineStep[];
+  /** the chapters that hold it, the one taught first first */
+  chapters: string[];
+};
+
+/**
+ * The lines to practise whole, in teaching order. Each is cut after the owner's depth (moves of
+ * theirs) and ends on a move of theirs. Lines that are the same once cut are one line; one that is
+ * only the start of a longer line is left out, as the longer one plays through it.
+ */
+export function drillLines(repertoire: number, lines: readonly RepLine[], depthMoves: number, stepsOf: (line: RepLine) => ReturnType<typeof lineSteps> = lineSteps): DrillLine[] {
+  const out = new Map<string, DrillLine>();
+  const starts = new Set<string>();
+  const ordered = lines.map((line, li) => ({ line, li })).sort((a, b) => (a.line.order ?? a.li) - (b.line.order ?? b.li));
+  for (const { line } of ordered) {
+    const { steps, illegalAt } = stepsOf(line);
+    if (illegalAt !== undefined) continue;
+    let mine = 0;
+    let end = 0;
+    for (const [i, s] of steps.entries()) {
+      if (!s.mine) continue;
+      if (++mine > depthMoves) break;
+      end = i + 1;
+    }
+    if (!end) continue;
+    const cut = steps.slice(0, end);
+    let key = positionKey(line.startFen) + '|';
+    for (const [i, s] of cut.entries()) {
+      key += (i ? ' ' : '') + s.uci;
+      if (i < end - 1) starts.add(key);
+    }
+    const same = out.get(key);
+    if (!same) out.set(key, { repertoire, colour: line.colour, key, startFen: line.startFen, steps: cut, chapters: line.chapter ? [line.chapter] : [] });
+    else if (line.chapter && !same.chapters.includes(line.chapter)) same.chapters.push(line.chapter);
+  }
+  return [...out.values()].filter((l) => !starts.has(l.key));
+}
+
+/** How a line stands: its positions due again, its positions never met, when it was last practised whole. */
+export type DrillLineState = { due: number; fresh: number; last?: string };
+
+/**
+ * The line to practise next: one with positions due again (the most first), then a new one in
+ * teaching order while the day's new positions last (a line begun is finished), then one already
+ * learned, the one practised longest ago. `learnNew`: a new one now, whatever the day's limit; `not`:
+ * the line just played.
+ */
+export function pickLine<L extends { key: string }>(lines: readonly L[], stateOf: (l: L) => DrillLineState, o: { newLeft: number; learnNew?: boolean; not?: string }): { line: L; why: 'due' | 'new' | 'again' } | null {
+  // the line just played (or left) comes again only when there is no other to play
+  const others = lines.filter((l) => l.key !== o.not);
+  if (others.length < lines.length) return pickLine(others, stateOf, { ...o, not: undefined }) ?? pickLine(lines, stateOf, { ...o, not: undefined });
+  const all = lines.map((line) => ({ line, ...stateOf(line) }));
+  const fresh = all.find((x) => x.fresh > 0);
+  if (o.learnNew && fresh) return { line: fresh.line, why: 'new' };
+  const due = all.filter((x) => x.due > 0).reduce<(typeof all)[number] | null>((best, x) => (!best || x.due > best.due ? x : best), null);
+  if (due) return { line: due.line, why: 'due' };
+  if (o.newLeft > 0 && fresh) return { line: fresh.line, why: 'new' };
+  const oldest = all.filter((x) => x.fresh === 0).reduce<(typeof all)[number] | null>((best, x) => (!best || (x.last ?? '') < (best.last ?? '') ? x : best), null);
+  return oldest ? { line: oldest.line, why: 'again' } : null;
 }

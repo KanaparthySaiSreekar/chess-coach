@@ -47,7 +47,7 @@ import {
   type ThreatResult,
 } from '@chess-coach/core';
 import type { EngineService, PoolName } from './engine/service.ts';
-import type { CloudSource } from './lichess.ts';
+import { onOurScale, type CloudSource } from './lichess.ts';
 import type { Opening } from './openings.ts';
 
 /** Which analysis a verdict rests on, in words the page can show. */
@@ -60,11 +60,13 @@ export type PacketRequest = {
   opening?: Opening;
   /** the deeper search, for positions the coach is about to talk about */
   deep?: boolean;
+  /** the review was not sure about the last move (B11): it is not graded here, so nothing contradicts the page */
+  unsure?: boolean;
 };
 
 export type CheckMoveResult =
   | { legal: false; reason: string; legalMoves: string[]; factId?: string }
-  | { legal: true; san: string; verdict: string; class: string; facts: Fact[]; factId: string; bestFactId?: string; grade: GradeResult; findable?: Findable };
+  | { legal: true; san: string; verdict: string; class: string; facts: Fact[]; factId: string; bestFactId?: string; grade: GradeResult; findable?: Findable; /** which analysis the verdict rests on */ source: VerdictSource };
 
 export type LineRequest = {
   baseFen: string;
@@ -146,7 +148,9 @@ export class FactService {
       const why = !this.useCloud || !this.cloud ? '' : cloud ? ' (Lichess has only a shallow analysis of this position)' : ' (Lichess has no analysis of this position)';
       return { ev: local, source: { by: 'local', text: `Checked by Stockfish on this computer${why}` } };
     }
-    const ref: EngineEval = { fen, lines: cloud.lines };
+    // on this computer's scale: the move that was played is usually scored here, and the two must be comparable
+    const ours = await this.lineFor(fen, cloud.lines[0]!.pv[0]!, local, this.verdictNodes);
+    const ref: EngineEval = { fen, lines: onOurScale(cloud.lines, ours?.score) };
     const lichessBest = pvToSan(fen, cloud.lines[0]!.pv, 1).sans[0];
     // agreement: the local best move is Lichess's best, or one Lichess rates as just as good
     const localFirst = local.lines[0]?.pv[0];
@@ -213,6 +217,30 @@ export class FactService {
     return this.byReference.get(`${positionKey(fenBefore)}|${san}`);
   }
 
+  /** Forget the label a verdict implied for one move: the review is not sure about it (B11). */
+  forgetLabel(fenBefore: string, san: string) {
+    this.byReference.delete(`${positionKey(fenBefore)}|${san}`);
+  }
+
+  /** Judge a move of a reviewed game a second time, with the deeper search on this computer (B11). Nothing is remembered from it. */
+  async lookAgain(fenBefore: string, san: string): Promise<{ judged: Judged; grade: GradeResult | null } | null> {
+    const pos = parsePosition(fenBefore);
+    const move = pos ? anyToMove(pos, san) : null;
+    if (!pos || !move) return null;
+    const info = describeMove(pos, move);
+    const base = fenOf(pos);
+    const ev = await this.evalOf(base, 3, this.verdictNodes, 'analysis');
+    const played = await this.lineFor(base, info.uci, ev, this.verdictNodes, 'analysis');
+    if (!played) return null;
+    return labelMove({ fenBefore: base, san: info.san, evalBefore: ev, playedLine: played, thresholds: this.thresholds, excellent: this.excellent, book: this.book(info.fenAfter) });
+  }
+
+  /** Does Lichess have a deep analysis of this position? It settles a move this computer was not sure about (B11). */
+  async settledByLichess(fen: string): Promise<boolean> {
+    const pos = parsePosition(fen);
+    return !!pos && !pos.isEnd() && (await this.referenceEval(fenOf(pos), 3)).source.by === 'lichess';
+  }
+
   /** Has the deeper search already looked at this position? Then use it: it is free and it is the better answer. */
   private deepKnown(fen: string): boolean {
     return !!this.engine.cached({ fen, nodes: this.verdictNodes, multipv: 3 });
@@ -256,9 +284,9 @@ export class FactService {
     const known = this.byReference.get(`${positionKey(base)}|${info.san}`);
     if (known) return known;
     const book = this.book(info.fenAfter);
-    // forced and book moves need no engine
-    const plain = labelMove({ fenBefore: base, san: info.san, evalBefore: { fen: base, lines: [] }, playedLine: { pv: [], score: { cp: 0 } }, book });
-    if (plain) return { ...plain.judged, sure: true };
+    // a forced move needs no engine; a book move does, for some named openings hold a blunder (D118)
+    const plain = labelMove({ fenBefore: base, san: info.san, evalBefore: { fen: base, lines: [] }, playedLine: { pv: [], score: { cp: 0 } } });
+    if (plain?.judged.label === 'forced') return { ...plain.judged, sure: true };
     const deep = !!opts.reference || !!opts.deep || this.deepKnown(base);
     const nodes = deep ? this.verdictNodes : this.nodes;
     // `reference`: judged exactly as check_move judges it, so the badge and the coach always agree
@@ -349,7 +377,7 @@ export class FactService {
     }
     const passFen = passPosition(fen);
     // the move that led here is judged whoever played it: the owner asks about either side's moves
-    const gradeLast = req.lastMove && req.lastMove.by !== 'coach' ? req.lastMove : undefined;
+    const gradeLast = req.lastMove && req.lastMove.by !== 'coach' && !req.unsure ? req.lastMove : undefined;
     const prevPos = gradeLast ? parsePosition(gradeLast.fenBefore) : null;
     const playedMove = prevPos && gradeLast ? anyToMove(prevPos, gradeLast.san) : null;
     const playedUci = prevPos && playedMove ? describeMove(prevPos, playedMove).uci : null;
@@ -396,7 +424,7 @@ export class FactService {
   }
 
   /** Judge one move with the deeper search: legal? good or bad? what does it win or lose, and what does it do? */
-  async checkMove(fen: string, moveText: string, owner?: Color): Promise<CheckMoveResult> {
+  async checkMove(fen: string, moveText: string, owner?: Color, o: { teach?: boolean } = {}): Promise<CheckMoveResult> {
     const pos = parsePosition(fen);
     if (!pos) return { legal: false, reason: 'the position is not valid', legalMoves: [] };
     const move = anyToMove(pos, moveText);
@@ -426,9 +454,17 @@ export class FactService {
     const main = res.facts.find((f) => f.id === res.mainId)!;
     // the move to teach: among the engine's own lines, one about as good as its first choice that is easier to find (H12)
     // the move to teach: the one people at the owner's level find most often, when the human model is running; else the rule of thumb
-    const people = this.humanProbs ? await this.humanProbs(base).catch(() => null) : null;
+    const people = this.humanProbs && o.teach !== false ? await this.humanProbs(base).catch(() => null) : null;
     const findable = (people ? findableByPeople(base, evalBefore.lines, people, this.excellent) : null) ?? findableMove(base, evalBefore.lines, this.excellent) ?? undefined;
-    return { legal: true, san: info.san, verdict: main.text, class: res.grade.cls, facts: res.facts, factId: res.mainId, bestFactId: res.bestId, grade: res.grade, findable };
+    return { legal: true, san: info.san, verdict: main.text, class: res.grade.cls, facts: res.facts, factId: res.mainId, bestFactId: res.bestId, grade: res.grade, findable, source: ref.source };
+  }
+
+  /** The part of `checkMove` that does not depend on the move, done ahead of it; what it finds is kept in the engine's cache. */
+  prepareMove(fen: string) {
+    const pos = parsePosition(fen);
+    if (!pos || pos.isEnd()) return;
+    const base = fenOf(pos);
+    void Promise.all([this.referenceEval(base, 3), this.threatMove(base, this.nodes)]).catch(() => undefined);
   }
 
   /**

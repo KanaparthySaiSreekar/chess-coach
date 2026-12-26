@@ -25,6 +25,8 @@ export type Step =
   /** in a game against a bot (a `spar` scenario): the owner's move ("e2e4"), "Ask the coach", resigning, taking the offer back */
   | { gmove: string }
   | { game: 'ask' | 'resign' | 'take_offer' }
+  /** in a game against the coach (a `spar` scenario with `coach`): the Hint, "Just tell me" and "Why?" buttons; `ask` is the chat beside the board (F10) */
+  | { help: 'hint' | 'tell' | 'why' }
   /** in the opening drill (an `opening` scenario): a move on the drill board ("g1f3"), the owner's words for the why, whether they had the idea */
   | { omove: string }
   | { owhy: string }
@@ -36,6 +38,12 @@ export type Step =
   /** on the Endgames tab (an `endgame` scenario): the owner's move ("c5c7", "a7a8q"), "Ask the coach", "Try that move again", stopping */
   | { emove: string }
   | { endgame: 'ask' | 'retry_before' | 'resign' }
+  /** on the Lessons tab (a `lesson` scenario): go on, back, a hint, the answer, another step (from 0), or a move on its board ("d1d8") */
+  | { lesson: 'next' | 'back' | 'hint' | 'show' }
+  | { lstep: number }
+  | { lmove: string }
+  /** on the Today tab (a `today` scenario): the owner has just come in, starts the suggested plan, answers its first items, stops the session */
+  | { today: 'hello' | 'start' | 'answer' | 'stop' }
   | { wait: number };
 
 export type Check =
@@ -76,8 +84,8 @@ export type Scenario = {
    * with the theme hidden). The side is the solver's.
    */
   puzzle?: { fen: string; setup?: string; solution: string[]; themes: string[]; set?: 'games' | 'mixed' };
-  /** A game against a bot (the sparring coach): the bot's replies in turn (engine-style moves; its first legal move when one does not fit), or a mini-game by its id. The side is the owner's. */
-  spar?: { bot: string[]; mini?: string };
+  /** A game against a bot (the sparring coach): the bot's replies in turn (engine-style moves; its first legal move when one does not fit), or a mini-game by its id. With `coach` the owner plays the coach itself (F10). The side is the owner's. */
+  spar?: { bot: string[]; mini?: string; coach?: boolean };
   /**
    * The opening drill (the opening coach): a repertoire for the scenario's side (a PGN), the words
    * written for some of its positions (by the line that reaches the move, "1.e4 e5 2.Nf3"), and the
@@ -87,6 +95,17 @@ export type Scenario = {
   opening?: { pgn: string; words?: { line: string; why?: string; idea?: string }[]; card: number; due?: boolean; trap?: string };
   /** The Endgames tab (the endgame coach): a position of content/endgames.json by its id. The side is the owner's (the position's side to move). */
   endgame?: { position: string };
+  /**
+   * The Lessons tab (the lesson coach): a lesson of content/lessons.json by its id, or a model game of
+   * content/model-games.json (`game`). The side is the owner's on its board.
+   */
+  lesson?: { open: string; game?: boolean };
+  /**
+   * The Today tab (the host): six puzzles due again, a lesson-less plan, and what the scenario adds: the
+   * note left last time, losses in a row just now, analysed games getting better, the rating those games
+   * ended on, and how many items the `answer` step answers.
+   */
+  today?: { note?: string; losses?: number; games?: number; rating?: number; answered?: number };
   /**
    * One of the other drills on the Puzzles tab (the drill coach, D105): the safety check or a won game
    * played out, with its item as the app stores it (`body`: its position and, for the safety check,
@@ -184,6 +203,8 @@ export function scenarioStart(s: Scenario): { ok: true; text: string; fen: strin
   if (s.spar) return { ok: true, text: '', fen: START_FEN };
   if (s.opening?.trap) return { ok: true, text: '', fen: START_FEN }; // a trap of the pack: checked when it is set up
   if (s.endgame) return { ok: true, text: '', fen: START_FEN }; // a position of the endgame pack: checked when it is set up
+  if (s.lesson) return { ok: true, text: '', fen: START_FEN }; // a lesson of the pack: checked when it is set up
+  if (s.today) return { ok: true, text: '', fen: START_FEN }; // no board on the Today tab
   if (s.drill) {
     const pos = parsePosition(s.drill.body.fen);
     if (!pos) return { ok: false, reason: `${s.id}: the drill's FEN is not a legal position` };
@@ -240,12 +261,17 @@ export function lintScenarios(list: Scenario[]): string[] {
     if (!s.game && s.steps.some((step) => 'replay' in step)) problems.push(`${s.id}: a replay step needs a game scenario ("game": the result)`);
     if (!s.puzzle && s.steps.some((step) => 'pmove' in step || 'puzzle' in step)) problems.push(`${s.id}: a puzzle step needs a puzzle scenario`);
     if (!s.spar && s.steps.some((step) => 'gmove' in step || 'game' in step)) problems.push(`${s.id}: a game step needs a spar scenario`);
+    if (!s.spar?.coach && s.steps.some((step) => 'help' in step)) problems.push(`${s.id}: a help step needs a game against the coach ("spar" with "coach")`);
     if (!s.opening && s.steps.some((step) => 'omove' in step || 'owhy' in step || 'oknown' in step || 'oshow' in step || 'owalk' in step)) problems.push(`${s.id}: an opening step needs an opening scenario`);
     for (const step of s.steps) if ('owalk' in step && !/^([a-h][1-8][a-h][1-8][qrbn]?( |$))*$/.test(step.owalk)) problems.push(`${s.id}: a walk is moves like "e2e4 e7e5", not "${step.owalk}"`);
     for (const step of s.steps) if ('omove' in step && !/^[a-h][1-8][a-h][1-8]$/.test(step.omove)) problems.push(`${s.id}: an opening move must be like "g1f3", not "${step.omove}"`);
     for (const step of s.steps) if ('gmove' in step && !/^[a-h][1-8][a-h][1-8][qrbn]?$/.test(step.gmove)) problems.push(`${s.id}: a game move must be like "e2e4", not "${step.gmove}"`);
     for (const step of s.steps) if ('pmove' in step && !/^[a-h][1-8][a-h][1-8]$/.test(step.pmove)) problems.push(`${s.id}: a puzzle move must be like "h2h3", not "${step.pmove}"`);
     if (!s.endgame && s.steps.some((step) => 'emove' in step || 'endgame' in step)) problems.push(`${s.id}: an endgame step needs an endgame scenario`);
+    if (!s.lesson && s.steps.some((step) => 'lesson' in step || 'lstep' in step || 'lmove' in step)) problems.push(`${s.id}: a lesson step needs a lesson scenario`);
+    for (const step of s.steps) if ('lmove' in step && !/^[a-h][1-8][a-h][1-8][qrbn]?$/.test(step.lmove)) problems.push(`${s.id}: a lesson move must be like "d1d8", not "${step.lmove}"`);
+    if (!s.today && s.steps.some((step) => 'today' in step)) problems.push(`${s.id}: a step of the Today tab needs a today scenario`);
+    if (s.today && s.steps.some((step) => !('today' in step) && !('ask' in step) && !('wait' in step))) problems.push(`${s.id}: a today scenario's steps are its own, questions ("ask") and waits`);
     if (s.drill && !['safety', 'convert'].includes(s.drill.kind)) problems.push(`${s.id}: a drill is the safety check ("safety") or a won game ("convert")`);
     if (s.drill && s.steps.some((step) => !('ask' in step) && !('wait' in step))) problems.push(`${s.id}: a drill scenario's steps are questions ("ask") and waits`);
     for (const step of s.steps) if ('emove' in step && !/^[a-h][1-8][a-h][1-8][qrbn]?$/.test(step.emove)) problems.push(`${s.id}: an endgame move must be like "c5c7" or "a7a8q", not "${step.emove}"`);

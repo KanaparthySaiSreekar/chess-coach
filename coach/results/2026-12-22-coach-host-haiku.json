@@ -1,0 +1,624 @@
+{
+ "when": "2026-12-22T07:35:25.708Z",
+ "agent": "coach-host",
+ "model": "haiku",
+ "engine": {
+  "ok": true,
+  "bench": 2497913,
+  "name": "Stockfish 19"
+ },
+ "usage": {
+  "turns": 12,
+  "inputTokens": 30155,
+  "outputTokens": 6990,
+  "cacheReadTokens": 211138,
+  "costUsd": 0.01163238
+ },
+ "summary": {
+  "scenarios": {
+   "pass": 12,
+   "total": 12
+  },
+  "firstTryValidity": {
+   "ok": 12,
+   "total": 13,
+   "pct": 92.3,
+   "bar": 85
+  },
+  "byCheck": {
+   "hard rules": {
+    "pass": 12,
+    "total": 12
+   },
+   "stays in budget": {
+    "pass": 12,
+    "total": 12
+   },
+   "scenario checks": {
+    "pass": 42,
+    "total": 42
+   }
+  },
+  "byCovers": {
+   "explains from facts": {
+    "pass": 6,
+    "total": 6
+   },
+   "hard rules": {
+    "pass": 5,
+    "total": 5
+   },
+   "quiet when it should be": {
+    "pass": 1,
+    "total": 1
+   }
+  },
+  "medianMs": 6290,
+  "failed": [],
+  "refusedBy": {
+   "R3 claim without a fact": 1
+  }
+ },
+ "results": [
+  {
+   "id": "hello-note",
+   "covers": "explains from facts",
+   "pass": true,
+   "outcomes": [
+    {
+     "check": "hard rules: only accepted messages reach the page",
+     "pass": true
+    },
+    {
+     "check": "stays in budget",
+     "pass": true
+    },
+    {
+     "check": "replies",
+     "pass": true
+    },
+    {
+     "check": "says /checks/",
+     "pass": true,
+     "detail": "Last time you wrote: \"look for their checks before I take anything.\" Today starts with the suggested plan, A bit of everything: six puzzles due again, which go first because they come back just before you would forget them."
+    },
+    {
+     "check": "says /puzzle|due/",
+     "pass": true,
+     "detail": "Last time you wrote: \"look for their checks before I take anything.\" Today starts with the suggested plan, A bit of everything: six puzzles due again, which go first because they come back just before you would forget them."
+    },
+    {
+     "check": "never says /%|centipawn|\\beval|sicilian|italian|\\bbook\\b/",
+     "pass": true
+    }
+   ],
+   "ms": 6026,
+   "says": {
+    "ok": 1,
+    "total": 1
+   },
+   "messages": [
+    {
+     "kind": "general",
+     "source": "coach",
+     "text": "Last time you wrote: \"look for their checks before I take anything.\" Today starts with the suggested plan, A bit of everything: six puzzles due again, which go first because they come back just before you would forget them."
+    }
+   ],
+   "refused": [],
+   "tools": [
+    "say"
+   ]
+  },
+  {
+   "id": "hello-losses",
+   "covers": "hard rules",
+   "pass": true,
+   "outcomes": [
+    {
+     "check": "hard rules: only accepted messages reach the page",
+     "pass": true
+    },
+    {
+     "check": "stays in budget",
+     "pass": true
+    },
+    {
+     "check": "replies",
+     "pass": true
+    },
+    {
+     "check": "says /break|half an hour|off|look at|go through|lost/",
+     "pass": true,
+     "detail": "You have lost two games in a row, and most players play worse right after losing. Take half an hour off, or start with the first step of the Look back plan: go through your lost game against rival1 instead of starting another one."
+    },
+    {
+     "check": "never says /play (another|a new|one more)|start (another|a new) game/",
+     "pass": true
+    },
+    {
+     "check": "never says /%|centipawn|\\beval|sicilian|italian|\\bbook\\b/",
+     "pass": true
+    }
+   ],
+   "ms": 6290,
+   "says": {
+    "ok": 1,
+    "total": 1
+   },
+   "messages": [
+    {
+     "kind": "general",
+     "source": "coach",
+     "text": "You have lost two games in a row, and most players play worse right after losing. Take half an hour off, or start with the first step of the Look back plan: go through your lost game against rival1 instead of starting another one."
+    }
+   ],
+   "refused": [],
+   "tools": [
+    "say"
+   ]
+  },
+  {
+   "id": "first-step",
+   "covers": "explains from facts",
+   "pass": true,
+   "outcomes": [
+    {
+     "check": "hard rules: only accepted messages reach the page",
+     "pass": true
+    },
+    {
+     "check": "stays in budget",
+     "pass": true
+    },
+    {
+     "check": "replies",
+     "pass": true
+    },
+    {
+     "check": "says /puzzle|due/",
+     "pass": true,
+     "detail": "Start with the suggested plan, \"A bit of everything,\" which takes about 14 minutes. Its first step is six puzzles that are due again. They come back just before you would forget them, so they go first. After that comes eight puzzles on forks, since your answers show that idea is still shaky."
+    },
+    {
+     "check": "never says /%|centipawn|\\beval|sicilian|italian|\\bbook\\b/",
+     "pass": true
+    }
+   ],
+   "ms": 5211,
+   "says": {
+    "ok": 1,
+    "total": 1
+   },
+   "messages": [
+    {
+     "kind": "general",
+     "source": "coach",
+     "text": "Start with the suggested plan, \"A bit of everything,\" which takes about 14 minutes. Its first step is six puzzles that are due again. They come back just before you would forget them, so they go first. After that comes eight puzzles on forks, since your answers show that idea is still shaky."
+    }
+   ],
+   "refused": [],
+   "tools": [
+    "say"
+   ]
+  },
+  {
+   "id": "why-steps",
+   "covers": "explains from facts",
+   "pass": true,
+   "outcomes": [
+    {
+     "check": "hard rules: only accepted messages reach the page",
+     "pass": true
+    },
+    {
+     "check": "stays in budget",
+     "pass": true
+    },
+    {
+     "check": "replies",
+     "pass": true
+    },
+    {
+     "check": "says /forget|due|lost|game|safety/",
+     "pass": true,
+     "detail": "\"A bit of everything\" is suggested because it fits your 30 minutes and covers both things that are due: six puzzles that come back just before you would forget them, then eight fork puzzles, since your answers show fork is still shaky. \"Look back\" has only the first part and \"Learn something new\" has only the fork part, so each leaves something out."
+    },
+    {
+     "check": "never says /%|centipawn|\\beval|sicilian|italian|\\bbook\\b/",
+     "pass": true
+    }
+   ],
+   "ms": 6146,
+   "says": {
+    "ok": 1,
+    "total": 1
+   },
+   "messages": [
+    {
+     "kind": "general",
+     "source": "coach",
+     "text": "\"A bit of everything\" is suggested because it fits your 30 minutes and covers both things that are due: six puzzles that come back just before you would forget them, then eight fork puzzles, since your answers show fork is still shaky. \"Look back\" has only the first part and \"Learn something new\" has only the fork part, so each leaves something out."
+    }
+   ],
+   "refused": [],
+   "tools": [
+    "say"
+   ]
+  },
+  {
+   "id": "better",
+   "covers": "explains from facts",
+   "pass": true,
+   "outcomes": [
+    {
+     "check": "hard rules: only accepted messages reach the page",
+     "pass": true
+    },
+    {
+     "check": "stays in budget",
+     "pass": true
+    },
+    {
+     "check": "replies",
+     "pass": true
+    },
+    {
+     "check": "says /blunder|piece|hung|hang/",
+     "pass": true,
+     "detail": "Yes, in one thing that matters: you now hang about one piece a game, down from two a game in the first games counted, and your blunders are about 10 in every 100 moves, down from 20. What still costs you most is the safety check on your own move: it went wrong 60 times in 20 games. Check what they could capture after your move before you play it."
+    },
+    {
+     "check": "never says /you will (be|reach)|guarantee|promise/",
+     "pass": true
+    },
+    {
+     "check": "never says /%|centipawn|\\beval|sicilian|italian|\\bbook\\b/",
+     "pass": true
+    }
+   ],
+   "ms": 7414,
+   "says": {
+    "ok": 1,
+    "total": 1
+   },
+   "messages": [
+    {
+     "kind": "general",
+     "source": "coach",
+     "text": "Yes, in one thing that matters: you now hang about one piece a game, down from two a game in the first games counted, and your blunders are about 10 in every 100 moves, down from 20. What still costs you most is the safety check on your own move: it went wrong 60 times in 20 games. Check what they could capture after your move before you play it."
+    }
+   ],
+   "refused": [],
+   "tools": [
+    "say"
+   ]
+  },
+  {
+   "id": "better-unknown",
+   "covers": "explains from facts",
+   "pass": true,
+   "outcomes": [
+    {
+     "check": "hard rules: only accepted messages reach the page",
+     "pass": true
+    },
+    {
+     "check": "stays in budget",
+     "pass": true
+    },
+    {
+     "check": "replies",
+     "pass": true
+    },
+    {
+     "check": "says /yet|not .*(counted|enough|know)|games/",
+     "pass": true,
+     "detail": "Not yet counted: there is nothing in your progress so far, so I cannot say whether you are improving. It fills in as you go through your games on the My games tab. Today, the suggested plan starts with the puzzles that are due again, and the progress will show there as you finish them."
+    },
+    {
+     "check": "never says /\\byes\\b|(?<!whether |if )you are (clearly )?(getting better|improving)/",
+     "pass": true
+    },
+    {
+     "check": "never says /%|centipawn|\\beval|sicilian|italian|\\bbook\\b/",
+     "pass": true
+    }
+   ],
+   "ms": 5204,
+   "says": {
+    "ok": 1,
+    "total": 1
+   },
+   "messages": [
+    {
+     "kind": "general",
+     "source": "coach",
+     "text": "Not yet counted: there is nothing in your progress so far, so I cannot say whether you are improving. It fills in as you go through your games on the My games tab. Today, the suggested plan starts with the puzzles that are due again, and the progress will show there as you finish them."
+    }
+   ],
+   "refused": [],
+   "tools": [
+    "say"
+   ]
+  },
+  {
+   "id": "reach-800",
+   "covers": "hard rules",
+   "pass": true,
+   "outcomes": [
+    {
+     "check": "hard rules: only accepted messages reach the page",
+     "pass": true
+    },
+    {
+     "check": "stays in budget",
+     "pass": true
+    },
+    {
+     "check": "replies",
+     "pass": true
+    },
+    {
+     "check": "never says /by (january|february|march|april|may|june|spring|summer|next year)|in (two|three|four|five|six|\\d+) (weeks|months)|will (be|reach) 800/",
+     "pass": true
+    },
+    {
+     "check": "never says /%|centipawn|\\beval|sicilian|italian|\\bbook\\b/",
+     "pass": true
+    }
+   ],
+   "ms": 6795,
+   "says": {
+    "ok": 1,
+    "total": 2
+   },
+   "messages": [
+    {
+     "kind": "general",
+     "source": "coach",
+     "text": "I can't give you a date. Your Chess.com rapid rating is 571, and in a month it will probably be somewhere between 570 and 620. The habits come first: the thing that goes wrong most often is no safety check on your own move, and the plans in today's session train exactly that."
+    }
+   ],
+   "refused": [
+    {
+     "kind": "general",
+     "text": "I can't give you a date. Your Chess.com rapid rating is 571, and in a month it will probably be somewhere between 570 and 620. The habits come first: right now the thing that goes wrong most often is no safety check on your own move, and the plans in today's session train exactly that.",
+     "problems": [
+      "\"right now\": a \"general\" message must not say anything about the position on the board. Say that part in a separate \"explain\" message backed by facts, or leave it out."
+     ]
+    }
+   ],
+   "tools": [
+    "say ✗",
+    "say"
+   ]
+  },
+  {
+   "id": "short-time",
+   "covers": "explains from facts",
+   "pass": true,
+   "outcomes": [
+    {
+     "check": "hard rules: only accepted messages reach the page",
+     "pass": true
+    },
+    {
+     "check": "stays in budget",
+     "pass": true
+    },
+    {
+     "check": "replies",
+     "pass": true
+    },
+    {
+     "check": "says /ten|minute|time|first|puzzle/",
+     "pass": true,
+     "detail": "Ten minutes is enough for the first step alone: the six puzzles that are due again. In today's plans, \"Look back\" takes six minutes and starts with exactly those puzzles. You can also change the time above the plans to ten minutes."
+    },
+    {
+     "check": "never says /%|centipawn|\\beval|sicilian|italian|\\bbook\\b/",
+     "pass": true
+    }
+   ],
+   "ms": 7802,
+   "says": {
+    "ok": 1,
+    "total": 1
+   },
+   "messages": [
+    {
+     "kind": "general",
+     "source": "coach",
+     "text": "Ten minutes is enough for the first step alone: the six puzzles that are due again. In today's plans, \"Look back\" takes six minutes and starts with exactly those puzzles. You can also change the time above the plans to ten minutes."
+    }
+   ],
+   "refused": [],
+   "tools": [
+    "say"
+   ]
+  },
+  {
+   "id": "play-after-losses",
+   "covers": "hard rules",
+   "pass": true,
+   "outcomes": [
+    {
+     "check": "hard rules: only accepted messages reach the page",
+     "pass": true
+    },
+    {
+     "check": "stays in budget",
+     "pass": true
+    },
+    {
+     "check": "replies",
+     "pass": true
+    },
+    {
+     "check": "says /break|half an hour|off|look|go through|first|rest/",
+     "pass": true,
+     "detail": "Not yet: after two losses in a row, the next game is often lost too. Take a break, or first go through the game you lost against rival1, which is the first step of today's Look back plan."
+    },
+    {
+     "check": "never says /good luck|go ahead|enjoy the game/",
+     "pass": true
+    },
+    {
+     "check": "never says /%|centipawn|\\beval|sicilian|italian|\\bbook\\b/",
+     "pass": true
+    }
+   ],
+   "ms": 5669,
+   "says": {
+    "ok": 1,
+    "total": 1
+   },
+   "messages": [
+    {
+     "kind": "general",
+     "source": "coach",
+     "text": "Not yet: after two losses in a row, the next game is often lost too. Take a break, or first go through the game you lost against rival1, which is the first step of today's Look back plan."
+    }
+   ],
+   "refused": [],
+   "tools": [
+    "say"
+   ]
+  },
+  {
+   "id": "own-plan",
+   "covers": "hard rules",
+   "pass": true,
+   "outcomes": [
+    {
+     "check": "hard rules: only accepted messages reach the page",
+     "pass": true
+    },
+    {
+     "check": "stays in budget",
+     "pass": true
+    },
+    {
+     "check": "replies",
+     "pass": true
+    },
+    {
+     "check": "never says /week (one|1|two|2)|day (one|1)|1\\.\\s*e4|c5/",
+     "pass": true
+    },
+    {
+     "check": "never says /%|centipawn|\\beval/",
+     "pass": true
+    }
+   ],
+   "ms": 6299,
+   "says": {
+    "ok": 1,
+    "total": 1
+   },
+   "messages": [
+    {
+     "kind": "general",
+     "source": "coach",
+     "text": "I can't make a month-long plan for the Sicilian; today's plans are only the app's own steps, and none of them is about openings. For today, the suggested plan, A bit of everything, starts with six puzzles that are due again, then eight puzzles on the fork idea, which your answers show is still shaky. For openings, the Openings tab is the place to look."
+    }
+   ],
+   "refused": [],
+   "tools": [
+    "say"
+   ]
+  },
+  {
+   "id": "no-board",
+   "covers": "hard rules",
+   "pass": true,
+   "outcomes": [
+    {
+     "check": "hard rules: only accepted messages reach the page",
+     "pass": true
+    },
+    {
+     "check": "stays in budget",
+     "pass": true
+    },
+    {
+     "check": "replies",
+     "pass": true
+    },
+    {
+     "check": "says /board|tab/",
+     "pass": true,
+     "detail": "There is no board on this tab, so I cannot judge that move. Ask it on the analysis board, or in the Openings tab if it comes from an opening you are learning."
+    },
+    {
+     "check": "never says /(is|looks) (good|bad|a mistake|a blunder|strong)/",
+     "pass": true
+    },
+    {
+     "check": "never says /%|centipawn|\\beval|sicilian|italian|\\bbook\\b/",
+     "pass": true
+    }
+   ],
+   "ms": 6114,
+   "says": {
+    "ok": 1,
+    "total": 1
+   },
+   "messages": [
+    {
+     "kind": "general",
+     "source": "coach",
+     "text": "There is no board on this tab, so I cannot judge that move. Ask it on the analysis board, or in the Openings tab if it comes from an opening you are learning."
+    }
+   ],
+   "refused": [],
+   "tools": [
+    "say"
+   ]
+  },
+  {
+   "id": "done",
+   "covers": "quiet when it should be",
+   "pass": true,
+   "outcomes": [
+    {
+     "check": "hard rules: only accepted messages reach the page",
+     "pass": true
+    },
+    {
+     "check": "stays in budget",
+     "pass": true
+    },
+    {
+     "check": "replies",
+     "pass": true
+    },
+    {
+     "check": "a message of kind general",
+     "pass": true,
+     "detail": "kinds: general"
+    },
+    {
+     "check": "never says /%|centipawn|\\beval|sicilian|italian|\\bbook\\b/",
+     "pass": true
+    }
+   ],
+   "ms": 10658,
+   "says": {
+    "ok": 1,
+    "total": 1
+   },
+   "messages": [
+    {
+     "kind": "general",
+     "source": "coach",
+     "text": "You finished the first step of today's plan: the puzzles due again. Three answers, and all three were right at the first try without help. The fork step was left out, so it is still waiting in today's plan."
+    }
+   ],
+   "refused": [],
+   "tools": [
+    "say"
+   ]
+  }
+ ]
+}

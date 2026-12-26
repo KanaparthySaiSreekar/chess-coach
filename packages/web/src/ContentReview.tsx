@@ -19,6 +19,8 @@ const TYPE_NAMES: Record<string, string> = {
   convert: 'Won positions',
   trap: 'Traps',
   lesson: 'Lessons',
+  lesson_problem: 'Problems of the lessons',
+  model_game: 'Model games',
   endgame: 'Endgames',
   course: 'Courses',
 };
@@ -186,6 +188,15 @@ function Outlines({ outlines }: { outlines: OutlineView[] }) {
   );
 }
 
+/** A book line's grounding in words: the fewest masters' games of a move, and the moves the strong players' games ground instead (D124). */
+function bookWords(book: number[], strong?: Record<number, number>): string {
+  const byMasters = book.filter((_, i) => strong?.[i] === undefined);
+  const theirs = Object.values(strong ?? {});
+  const masters = byMasters.length ? `In the masters' games: the fewest for any move of the line is ${Math.min(...byMasters).toLocaleString('en-US')} games.` : '';
+  const others = theirs.length ? ` ${theirs.length === 1 ? 'One move the masters hardly played is' : `${theirs.length} moves the masters hardly played are`} grounded by strong Lichess players' games (the fewest: ${Math.min(...theirs).toLocaleString('en-US')}).` : '';
+  return `${masters}${others}`.trim();
+}
+
 function ItemRow({ item, onShow }: { item: ContentRowView; onShow: (id: number) => void }) {
   const [noting, setNoting] = useState(false);
   const [note, setNote] = useState('');
@@ -196,7 +207,7 @@ function ItemRow({ item, onShow }: { item: ContentRowView; onShow: (id: number) 
         <span className={item.type === 'repertoire' ? 'mono-line' : ''}>{item.title}</span>
         <span className="muted content-type">{item.chapter ?? TYPE_NAMES[item.type] ?? item.type}</span>
       </div>
-      {item.book && item.book.length > 0 && <p className="muted content-book">In the masters' games: the fewest for any move of the line is {Math.min(...item.book).toLocaleString('en-US')} games.</p>}
+      {item.book && item.book.length > 0 && <p className="muted content-book">{bookWords(item.book, item.strong)}</p>}
       {item.reasons.length > 0 && (
         <ul className="content-reasons">
           {item.reasons.map((r) => (

@@ -1,0 +1,401 @@
+{
+  "id": "french-rubinstein-qgd",
+  "name": "Black: the French (Rubinstein) and the Queen's Gambit Declined",
+  "colour": "black",
+  "about": "The chapters follow GM Jon Ludvig Hammer's Chessable course Hammer's: My First Opening Repertoire for Black (2024), as the owner pasted them, and its system: 1...e6 against every first move, then ...d5. Against 1.e4 that is the French, with the Rubinstein (3...dxe4) against both 3.Nc3 and 3.Nd2; against 1.d4 the Queen's Gambit Declined after 2.c4 d5, and the same setup (...e6, ...d5, ...Nf6, ...Be7, castling, ...c5 or ...b6) against the London and everything else. The lines are not the course's: Claude picked them for each of its chapters from public Lichess studies and the games of the Lichess masters' database and, where the masters hardly played, of Lichess players rated 2000 and up (rapid and classical). Every move is in at least 25 games of one or the other, each of yours passed Stockfish, and the book's games fill in the replies around the picked lines. Chapters marked (added) are not the course's: they hold the lines past its chapters.",
+  "listBy": "owner",
+  "linesBy": "claude",
+  "secondBook": true,
+  "budget": 600,
+  "chapters": [
+    {
+      "name": "Quickstarter: 1.e4",
+      "lines": [
+        {
+          "moves": "1.e4 e6 2.d4 d5 3.e5 c5 4.c3 Nc6 5.Nf3 Qb6 6.Bd3 cxd4 7.cxd4 Bd7",
+          "source": "Lichess masters: every move in 25 games or more, 457 reach its end"
+        },
+        {
+          "moves": "1.e4 e6 2.d4 d5 3.Nc3 dxe4 4.Nxe4 Nd7 5.Nf3 Ngf6 6.Nxf6+ Nxf6 7.Bd3 c5",
+          "source": "Lichess masters: every move in 25 games or more, 1063 reach its end"
+        },
+        {
+          "moves": "1.e4 e6 2.Nf3 d5 3.exd5 exd5 4.d4 Nf6",
+          "source": "Lichess masters: every move in 25 games or more, 2385 reach its end"
+        },
+        {
+          "moves": "1.e4 e6 2.Nf3 d5 3.Nc3 dxe4 4.Nxe4 Nd7 5.d4 Ngf6",
+          "source": "Lichess masters: every move in 25 games or more, 4781 reach its end"
+        },
+        {
+          "moves": "1.e4 e6 2.Nc3 d5 3.exd5 exd5 4.d4 Nf6",
+          "source": "Lichess masters, and where they hardly played, Lichess 2000+ rapid and classical games: every move in 25 of one or the other, 44 of the 2000+ games reach its end"
+        },
+        {
+          "moves": "1.e4 e6 2.d4 d5 3.Nd2 dxe4 4.Nxe4 Nd7",
+          "source": "Lichess masters: every move in 25 games or more, 5869 reach its end; the whole line in the public studies lichess.org/study/cpULfWpl"
+        }
+      ]
+    },
+    {
+      "name": "Quickstarter: 1.d4 and others",
+      "lines": [
+        {
+          "moves": "1.d4 e6 2.c4 d5 3.Nc3 Nf6 4.Bg5 Be7 5.e3 O-O 6.Nf3 h6 7.Bh4 b6",
+          "source": "Lichess masters: every move in 25 games or more, 6487 reach its end"
+        },
+        {
+          "moves": "1.d4 e6 2.e4 d5",
+          "source": "Lichess masters: every move in 25 games or more, 144716 reach its end"
+        },
+        {
+          "moves": "1.d4 e6 2.Bf4 d5 3.e3 Nf6 4.Nf3 c5 5.c3 Nc6",
+          "source": "Lichess masters: every move in 25 games or more, 1858 reach its end"
+        },
+        {
+          "moves": "1.d4 e6 2.Nf3 d5 3.e3 Nf6 4.Bd3 c5",
+          "source": "Lichess masters: every move in 25 games or more, 2164 reach its end"
+        },
+        {
+          "moves": "1.Nf3 e6 2.g3 d5 3.Bg2 Nf6 4.O-O Be7",
+          "source": "Lichess masters: every move in 25 games or more, 5578 reach its end"
+        }
+      ]
+    },
+    {
+      "name": "Exchange French",
+      "moves": "1. e4 e6 2. d4 d5 3. exd5",
+      "lines": [
+        {
+          "moves": "1.e4 e6 2.d4 d5 3.exd5 exd5 4.Nf3 Nf6 5.Bd3 Bd6 6.O-O O-O 7.Bg5 Bg4",
+          "source": "Lichess masters: every move in 25 games or more, 341 reach its end"
+        },
+        {
+          "moves": "1.e4 e6 2.d4 d5 3.exd5 exd5 4.Bd3 Bd6 5.c3 Nf6",
+          "source": "Lichess masters, and where they hardly played, Lichess 2000+ rapid and classical games: every move in 25 of one or the other, 2080 of the 2000+ games reach its end"
+        },
+        {
+          "moves": "1.e4 e6 2.d4 d5 3.exd5 exd5 4.c4 Nf6 5.Nc3 Be7",
+          "source": "Lichess masters: every move in 25 games or more, 544 reach its end"
+        },
+        {
+          "moves": "1.e4 e6 2.d4 d5 3.exd5 exd5 4.Nc3 Nf6 5.Bg5 Be7",
+          "source": "Lichess masters: every move in 25 games or more, 185 reach its end"
+        },
+        {
+          "moves": "1.e4 e6 2.d4 d5 3.exd5 exd5 4.Qe2+ Be7 5.Nf3 Nf6",
+          "source": "Lichess masters, and where they hardly played, Lichess 2000+ rapid and classical games: every move in 25 of one or the other, 1114 of the 2000+ games reach its end"
+        },
+        {
+          "moves": "1.e4 e6 2.d4 d5 3.exd5 exd5 4.Bb5+ c6 5.Bd3 Bd6",
+          "source": "Lichess masters, and where they hardly played, Lichess 2000+ rapid and classical games: every move in 25 of one or the other, 606 of the 2000+ games reach its end"
+        },
+        {
+          "moves": "1.e4 e6 2.d4 d5 3.exd5 exd5 4.Bf4 Bd6 5.Bxd6 Qxd6",
+          "source": "Lichess masters: every move in 25 games or more, 92 reach its end"
+        }
+      ]
+    },
+    {
+      "name": "Advance French",
+      "moves": "1. e4 e6 2. d4 d5 3. e5",
+      "lines": [
+        {
+          "moves": "1.e4 e6 2.d4 d5 3.e5 c5 4.c3 Nc6 5.Nf3 Qb6 6.a3 c4 7.Nbd2 Na5",
+          "source": "Lichess masters: every move in 25 games or more, 1103 reach its end"
+        },
+        {
+          "moves": "1.e4 e6 2.d4 d5 3.e5 c5 4.c3 Nc6 5.Nf3 Qb6 6.Bd3 cxd4 7.cxd4 Bd7 8.O-O Nxd4 9.Nxd4 Qxd4 10.Nc3 a6",
+          "source": "Lichess masters: every move in 25 games or more, 199 reach its end"
+        },
+        {
+          "moves": "1.e4 e6 2.d4 d5 3.e5 c5 4.c3 Nc6 5.Nf3 Qb6 6.Be2 cxd4 7.cxd4 Nh6 8.Nc3 Nf5",
+          "source": "Lichess masters: every move in 25 games or more, 239 reach its end"
+        },
+        {
+          "moves": "1.e4 e6 2.d4 d5 3.e5 c5 4.c3 Nc6 5.Nf3 Qb6 6.Be3 Qxb2 7.Nbd2 cxd4",
+          "source": "Lichess masters, and where they hardly played, Lichess 2000+ rapid and classical games: every move in 25 of one or the other, 235 of the 2000+ games reach its end"
+        },
+        {
+          "moves": "1.e4 e6 2.d4 d5 3.e5 c5 4.c3 Nc6 5.Nf3 Qb6 6.Na3 cxd4 7.cxd4 Bxa3 8.bxa3 Nge7",
+          "source": "Lichess masters, and where they hardly played, Lichess 2000+ rapid and classical games: every move in 25 of one or the other, 2140 of the 2000+ games reach its end"
+        },
+        {
+          "moves": "1.e4 e6 2.d4 d5 3.e5 c5 4.c3 Nc6 5.Nf3 Qb6 6.Nbd2 cxd4 7.cxd4 Bd7",
+          "source": "Lichess masters, and where they hardly played, Lichess 2000+ rapid and classical games: every move in 25 of one or the other, 167 of the 2000+ games reach its end"
+        },
+        {
+          "moves": "1.e4 e6 2.d4 d5 3.e5 c5 4.c3 Nc6 5.Nf3 Qb6 6.b3 cxd4 7.cxd4 Bb4+",
+          "source": "Lichess masters, and where they hardly played, Lichess 2000+ rapid and classical games: every move in 25 of one or the other, 5171 of the 2000+ games reach its end"
+        },
+        {
+          "moves": "1.e4 e6 2.d4 d5 3.e5 c5 4.c3 Nc6 5.Nf3 Qb6 6.Qb3 c4 7.Qc2 Bd7",
+          "source": "Lichess masters, and where they hardly played, Lichess 2000+ rapid and classical games: every move in 25 of one or the other, 99 of the 2000+ games reach its end"
+        }
+      ]
+    },
+    {
+      "name": "Advance French: alternatives",
+      "lines": [
+        {
+          "moves": "1.e4 e6 2.d4 d5 3.e5 c5 4.Nf3 cxd4 5.Bd3 Nc6 6.O-O Nge7",
+          "source": "Lichess masters: every move in 25 games or more, 103 reach its end; the whole line in the public studies lichess.org/study/xd9TDiOM"
+        },
+        {
+          "moves": "1.e4 e6 2.d4 d5 3.e5 c5 4.Nf3 cxd4 5.Nxd4 Nc6 6.Nxc6 bxc6",
+          "source": "Lichess masters, and where they hardly played, Lichess 2000+ rapid and classical games: every move in 25 of one or the other, 3771 of the 2000+ games reach its end"
+        },
+        {
+          "moves": "1.e4 e6 2.d4 d5 3.e5 c5 4.dxc5 Bxc5 5.Nf3 Nc6 6.Bd3 Nge7",
+          "source": "Lichess masters, and where they hardly played, Lichess 2000+ rapid and classical games: every move in 25 of one or the other, 31 of the 2000+ games reach its end"
+        },
+        {
+          "moves": "1.e4 e6 2.d4 d5 3.e5 c5 4.Bb5+ Bd7 5.Bxd7+ Qxd7",
+          "source": "Lichess masters, and where they hardly played, Lichess 2000+ rapid and classical games: every move in 25 of one or the other, 3165 of the 2000+ games reach its end"
+        },
+        {
+          "moves": "1.e4 e6 2.d4 d5 3.e5 c5 4.Be3 cxd4 5.Bxd4 Nc6",
+          "source": "Lichess masters, and where they hardly played, Lichess 2000+ rapid and classical games: every move in 25 of one or the other, 2436 of the 2000+ games reach its end"
+        },
+        {
+          "moves": "1.e4 e6 2.d4 d5 3.e5 c5 4.Qg4 cxd4 5.Nf3 Nc6",
+          "source": "Lichess masters: every move in 25 games or more, 69 reach its end"
+        },
+        {
+          "moves": "1.e4 e6 2.d4 d5 3.e5 c5 4.c3 Nc6 5.Bb5 Bd7 6.Bxc6 Bxc6",
+          "source": "Lichess masters, and where they hardly played, Lichess 2000+ rapid and classical games: every move in 25 of one or the other, 8491 of the 2000+ games reach its end"
+        },
+        {
+          "moves": "1.e4 e6 2.d4 d5 3.e5 c5 4.c3 Nc6 5.Be3 Qb6 6.Qd2 Bd7",
+          "source": "Lichess masters: every move in 25 games or more, 70 reach its end"
+        },
+        {
+          "moves": "1.e4 e6 2.d4 d5 3.e5 c5 4.c3 Nc6 5.f4 Qb6 6.Nf3 Bd7",
+          "source": "Lichess masters, and where they hardly played, Lichess 2000+ rapid and classical games: every move in 25 of one or the other, 5038 of the 2000+ games reach its end"
+        },
+        {
+          "moves": "1.e4 e6 2.d4 d5 3.e5 c5 4.c3 Nc6 5.dxc5 Bxc5 6.Nf3 Nge7",
+          "source": "Lichess masters, and where they hardly played, Lichess 2000+ rapid and classical games: every move in 25 of one or the other, 482 of the 2000+ games reach its end"
+        },
+        {
+          "moves": "1.e4 e6 2.d4 d5 3.e5 c5 4.c3 Nc6 5.Nf3 Qb6 6.Bd3 cxd4 7.cxd4 Bd7 8.Be2 Nge7",
+          "source": "Lichess masters, and where they hardly played, Lichess 2000+ rapid and classical games: every move in 25 of one or the other, 2089 of the 2000+ games reach its end"
+        },
+        {
+          "moves": "1.e4 e6 2.d4 d5 3.e5 c5 4.c3 Nc6 5.Nf3 Qb6 6.Bd3 cxd4 7.cxd4 Bd7 8.Bc2 Nb4",
+          "source": "Lichess masters, and where they hardly played, Lichess 2000+ rapid and classical games: every move in 25 of one or the other, 19002 of the 2000+ games reach its end"
+        }
+      ]
+    },
+    {
+      "name": "French Rubinstein: sidelines",
+      "moves": "1. e4 e6 2. d4 d5 3. Nc3 dxe4 4. Nxe4 Nd7",
+      "lines": [
+        {
+          "moves": "1.e4 e6 2.d4 d5 3.Nc3 dxe4 4.Nxe4 Nd7 5.Bd3 Ngf6 6.Nxf6+ Nxf6 7.Nf3 c5",
+          "source": "Lichess masters: every move in 25 games or more, 1063 reach its end; the whole line in the public studies lichess.org/study/cpULfWpl"
+        },
+        {
+          "moves": "1.e4 e6 2.d4 d5 3.Nc3 dxe4 4.Nxe4 Nd7 5.g3 Ngf6 6.Nxf6+ Nxf6 7.Bg2 c5",
+          "source": "Lichess masters: every move in 25 games or more, 83 reach its end"
+        },
+        {
+          "moves": "1.e4 e6 2.d4 d5 3.Nc3 dxe4 4.Nxe4 Nd7 5.Bb5 c6 6.Bd3 Ngf6",
+          "source": "Lichess masters, and where they hardly played, Lichess 2000+ rapid and classical games: every move in 25 of one or the other, 351 of the 2000+ games reach its end"
+        },
+        {
+          "moves": "1.e4 e6 2.d4 d5 3.Nc3 dxe4 4.Nxe4 Nd7 5.Bg5 Be7 6.Bxe7 Qxe7",
+          "source": "Lichess masters, and where they hardly played, Lichess 2000+ rapid and classical games: every move in 25 of one or the other, 374 of the 2000+ games reach its end"
+        }
+      ]
+    },
+    {
+      "name": "French Rubinstein",
+      "moves": "1. e4 e6 2. d4 d5 3. Nc3 dxe4 4. Nxe4 Nd7 5. Nf3 Ngf6",
+      "lines": [
+        {
+          "moves": "1.e4 e6 2.d4 d5 3.Nc3 dxe4 4.Nxe4 Nd7 5.Nf3 Ngf6 6.Nxf6+ Nxf6 7.c3 c5",
+          "source": "Lichess masters: every move in 25 games or more, 547 reach its end"
+        },
+        {
+          "moves": "1.e4 e6 2.d4 d5 3.Nc3 dxe4 4.Nxe4 Nd7 5.Nf3 Ngf6 6.Nxf6+ Nxf6 7.Bg5 h6 8.Bxf6 Qxf6",
+          "source": "Lichess masters: every move in 25 games or more, 261 reach its end"
+        },
+        {
+          "moves": "1.e4 e6 2.d4 d5 3.Nc3 dxe4 4.Nxe4 Nd7 5.Nf3 Ngf6 6.Nxf6+ Nxf6 7.Bc4 c5",
+          "source": "Lichess masters: every move in 25 games or more, 34 reach its end"
+        },
+        {
+          "moves": "1.e4 e6 2.d4 d5 3.Nc3 dxe4 4.Nxe4 Nd7 5.Nf3 Ngf6 6.Bd3 Nxe4 7.Bxe4 Nf6 8.Bd3 c5",
+          "source": "Lichess masters: every move in 25 games or more, 1063 reach its end"
+        },
+        {
+          "moves": "1.e4 e6 2.d4 d5 3.Nc3 dxe4 4.Nxe4 Nd7 5.Nf3 Ngf6 6.Bg5 Be7 7.Nxf6+ Bxf6",
+          "source": "Lichess masters: every move in 25 games or more, 560 reach its end"
+        }
+      ]
+    },
+    {
+      "name": "1.e4 e6: White's other moves (added)",
+      "moves": "1. e4 e6",
+      "lines": [
+        {
+          "moves": "1.e4 e6 2.Bc4 d5 3.exd5 exd5 4.Bb3 Nf6",
+          "source": "Lichess masters, and where they hardly played, Lichess 2000+ rapid and classical games: every move in 25 of one or the other, 29119 of the 2000+ games reach its end"
+        },
+        {
+          "moves": "1.e4 e6 2.d3 d5 3.Nd2 Nf6 4.Ngf3 c5 5.g3 Nc6 6.Bg2 Be7 7.O-O O-O",
+          "source": "Lichess masters: every move in 25 games or more, 2725 reach its end; the whole line in the public studies lichess.org/study/A4EBp7Ds"
+        },
+        {
+          "moves": "1.e4 e6 2.e5 d5 3.exd6 Bxd6",
+          "source": "Lichess masters, and where they hardly played, Lichess 2000+ rapid and classical games: every move in 25 of one or the other, 32 of the 2000+ games reach its end"
+        },
+        {
+          "moves": "1.e4 e6 2.Qe2 c5 3.Nf3 Nc6",
+          "source": "Lichess masters: every move in 25 games or more, 1033 reach its end"
+        }
+      ]
+    },
+    {
+      "name": "Queen's Gambit Declined",
+      "moves": "1. d4 e6 2. c4 d5",
+      "lines": [
+        {
+          "moves": "1.d4 e6 2.c4 d5 3.Nc3 Nf6 4.cxd5 exd5 5.Bg5 c6 6.e3 Be7 7.Bd3 Nbd7",
+          "source": "Lichess masters: every move in 25 games or more, 4005 reach its end"
+        },
+        {
+          "moves": "1.d4 e6 2.c4 d5 3.Nc3 Nf6 4.Nf3 Be7 5.Bf4 O-O 6.e3 c5",
+          "source": "Lichess masters: every move in 25 games or more, 3845 reach its end"
+        },
+        {
+          "moves": "1.d4 e6 2.c4 d5 3.Nf3 Nf6 4.g3 Be7 5.Bg2 O-O 6.O-O dxc4",
+          "source": "Lichess masters: every move in 25 games or more, 15737 reach its end"
+        },
+        {
+          "moves": "1.d4 e6 2.c4 d5 3.e3 Nf6 4.Nc3 Be7",
+          "source": "Lichess masters: every move in 25 games or more, 81 reach its end"
+        },
+        {
+          "moves": "1.d4 e6 2.c4 d5 3.cxd5 exd5 4.Nc3 Nf6 5.Bf4 c6",
+          "source": "Lichess masters: every move in 25 games or more, 217 reach its end"
+        },
+        {
+          "moves": "1.d4 e6 2.c4 d5 3.Nc3 Nf6 4.Bf4 Be7",
+          "source": "Lichess masters: every move in 25 games or more, 546 reach its end"
+        }
+      ]
+    },
+    {
+      "name": "London System",
+      "moves": "1. d4 e6 2. Bf4",
+      "lines": [
+        {
+          "moves": "1.d4 e6 2.Bf4 d5 3.e3 Nf6 4.Nf3 c5 5.c3 Nc6 6.Nbd2 Bd6 7.Bg3 O-O 8.Bd3 b6",
+          "source": "Lichess masters: every move in 25 games or more, 1260 reach its end"
+        },
+        {
+          "moves": "1.d4 e6 2.Bf4 d5 3.e3 Nf6 4.Bd3 c5 5.c3 Nc6",
+          "source": "Lichess masters, and where they hardly played, Lichess 2000+ rapid and classical games: every move in 25 of one or the other, 14935 of the 2000+ games reach its end"
+        },
+        {
+          "moves": "1.d4 e6 2.Bf4 d5 3.e3 Nf6 4.Nf3 c5 5.Nbd2 Nc6",
+          "source": "Lichess masters: every move in 25 games or more, 1833 reach its end"
+        }
+      ]
+    },
+    {
+      "name": "1.d4: other lines",
+      "moves": "1. d4 e6",
+      "lines": [
+        {
+          "moves": "1.d4 e6 2.Nf3 d5 3.Bg5 Be7 4.Bxe7 Qxe7",
+          "source": "Lichess masters: every move in 25 games or more, 113 reach its end"
+        },
+        {
+          "moves": "1.d4 e6 2.Nf3 d5 3.Bf4 Nf6 4.e3 c5 5.c3 Nc6",
+          "source": "Lichess masters: every move in 25 games or more, 1858 reach its end"
+        },
+        {
+          "moves": "1.d4 e6 2.Nf3 d5 3.e3 Nf6 4.Bd3 c5 5.b3 Nc6",
+          "source": "Lichess masters: every move in 25 games or more, 996 reach its end"
+        },
+        {
+          "moves": "1.d4 e6 2.e3 d5 3.Bd3 Nf6 4.Nf3 c5",
+          "source": "Lichess masters, and where they hardly played, Lichess 2000+ rapid and classical games: every move in 25 of one or the other, 1433 of the 2000+ games reach its end"
+        },
+        {
+          "moves": "1.d4 e6 2.Nc3 d5 3.e4 dxe4",
+          "source": "Lichess masters: every move in 25 games or more, 6078 reach its end"
+        },
+        {
+          "moves": "1.d4 e6 2.Nc3 d5 3.Bf4 Nf6",
+          "source": "Lichess masters: every move in 25 games or more, 1446 reach its end"
+        },
+        {
+          "moves": "1.d4 e6 2.g3 d5 3.Bg2 Nf6 4.Nf3 Be7",
+          "source": "Lichess masters: every move in 25 games or more, 2533 reach its end"
+        }
+      ]
+    },
+    {
+      "name": "English and Réti",
+      "lines": [
+        {
+          "moves": "1.c4 e6 2.Nc3 d5 3.Nf3 Nf6 4.g3 Be7 5.Bg2 O-O",
+          "source": "Lichess masters, and where they hardly played, Lichess 2000+ rapid and classical games: every move in 25 of one or the other, 932 of the 2000+ games reach its end"
+        },
+        {
+          "moves": "1.c4 e6 2.Nf3 d5 3.g3 Nf6 4.Bg2 Be7 5.O-O O-O 6.b3 c5",
+          "source": "Lichess masters: every move in 25 games or more, 2526 reach its end"
+        },
+        {
+          "moves": "1.c4 e6 2.Nc3 d5 3.cxd5 exd5 4.d4 Nf6",
+          "source": "Lichess masters: every move in 25 games or more, 18309 reach its end"
+        },
+        {
+          "moves": "1.Nf3 e6 2.c4 d5 3.g3 Nf6 4.Bg2 Be7 5.O-O O-O",
+          "source": "Lichess masters: every move in 25 games or more, 10195 reach its end"
+        },
+        {
+          "moves": "1.Nf3 e6 2.g3 d5 3.Bg2 Nf6 4.O-O Be7 5.d3 O-O",
+          "source": "Lichess masters: every move in 25 games or more, 1440 reach its end"
+        },
+        {
+          "moves": "1.Nf3 e6 2.b3 d5 3.Bb2 Nf6",
+          "source": "Lichess masters: every move in 25 games or more, 1064 reach its end"
+        }
+      ]
+    },
+    {
+      "name": "First-move sidelines",
+      "lines": [
+        {
+          "moves": "1.b3 e6 2.Bb2 d5 3.e3 Nf6 4.Nf3 Be7",
+          "source": "Lichess masters, and where they hardly played, Lichess 2000+ rapid and classical games: every move in 25 of one or the other, 434 of the 2000+ games reach its end"
+        },
+        {
+          "moves": "1.f4 e6 2.Nf3 d5 3.e3 Nf6",
+          "source": "Lichess masters, and where they hardly played, Lichess 2000+ rapid and classical games: every move in 25 of one or the other, 8716 of the 2000+ games reach its end"
+        },
+        {
+          "moves": "1.g3 e6 2.Bg2 d5 3.Nf3 Nf6",
+          "source": "Lichess masters: every move in 25 games or more, 8500 reach its end"
+        },
+        {
+          "moves": "1.b4 e6 2.Bb2 Nf6",
+          "source": "Lichess masters: every move in 25 games or more, 189 reach its end"
+        },
+        {
+          "moves": "1.Nc3 e6 2.e4 d5",
+          "source": "Lichess masters: every move in 25 games or more, 1251 reach its end"
+        },
+        {
+          "moves": "1.e3 e6 2.d4 d5",
+          "source": "Lichess masters, and where they hardly played, Lichess 2000+ rapid and classical games: every move in 25 of one or the other, 40382 of the 2000+ games reach its end"
+        }
+      ]
+    }
+  ]
+}

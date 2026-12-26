@@ -203,19 +203,22 @@ ordinary code, and the coach adds the conversation on top. The details are in
 | Area | What you get |
 |---|---|
 | **Analysis board** | The eval bar, best-move arrows, a label for every move with the reason in plain words, a green arrow for the move that should have been played, the board editor, studies, PGN in and out |
-| **The coach** | Six coach agents, each with a written playbook: the analysis board, game review, puzzles and drills, games against bots, openings, endgames. The coach sits beside every board |
+| **The coach** | Nine coach agents, each with a written playbook: the analysis board, game review, puzzles and drills, games beside a bot, games against the coach, openings, endgames, lessons, the day's plan. The coach sits beside every board |
+| **Today** | Two or three plans for the time you have, a guided session that leads from step to step, forgiving streaks, a word after losses in a row, what is improving (and what changed after each setting) |
+| **Lessons** | 23 lessons for 400 to 1000, each from an example to a problem to a mixed set; four short model games; board-vision drills; what to learn next, from what you have shown you can do |
 | **Game review** | Import by name from Lichess and Chess.com, your own review first, one to three key moments, the skipped step, the coach's questions, the report, the takeaway journal, the skill profile |
 | **Puzzles and drills** | Puzzles from your own games, themed sets from the Lichess database, the hint ladder, the schedule, the safety check, "what's the threat?", "win the won game", optional Woodpecker rounds and speed runs |
 | **Bots** | 18 Maia-3 bots from 600 to 2600, clocks, draw offers, take-backs that ask what was missed, mini-games, the sparring coach |
 | **Openings** | Repertoires built from the masters' games, import from a PGN or a Lichess study, the why behind your moves, a trap pack, the drill, where each of your games left the repertoire |
-| **Endgames** | 13 key positions and random starts for the basic mates, played against the engine with the tablebases judging |
+| **Endgames** | 13 key positions and random starts for the basic mates, played against the engine with the tablebases judging; the exact result of every move with five pieces or fewer |
 | **Explorer** | What players at your level play in the position on the board, what masters play, and what you played |
 | **Voice** | Off by default. The coach can read its messages out in a warm male voice, moves said in words, made on your own machine (Kokoro); you can ask out loud with the microphone beside the chat box, written down on your machine (Whisper) |
-| **Settings** | 121 settings with reasons, four presets, light and dark, 13 board themes, 16 piece sets |
+| **Backups** | A copy of all your data on request and once a week, restored from the settings window |
+| **Settings** | 155 settings with reasons, four presets, light and dark, 13 board themes, 16 piece sets |
 
-Phases 1 to 7 of the [plan](docs/PLAN.md) are done, and the repertoire work of Phase 8 is built. Next
-come lessons and a curriculum, courses, the daily plan and progress, and the last pieces of parity
-with Lichess and Chess.com. [TRACKER.md](TRACKER.md) is the source of truth for status.
+Phases 1 to 7 of the [plan](docs/PLAN.md) are done, the repertoire work of Phase 8 is built, and so are
+the lessons (9) and the daily plan and progress (11). Next come courses (10) and the last pieces of
+parity with Lichess and Chess.com (12). [TRACKER.md](TRACKER.md) is the source of truth for status.
 
 ## Two hard rules
 
@@ -306,6 +309,7 @@ tools/             development tools: probes, screenshots, content builders
 - [Kokoro-82M](https://huggingface.co/hexgrad/Kokoro-82M) through [kokoro-js](https://github.com/hexgrad/kokoro) for the coach's
   voice, and [Whisper](https://github.com/openai/whisper) through [transformers.js](https://github.com/huggingface/transformers.js)
   for yours, both on [ONNX Runtime](https://onnxruntime.ai).
+- [Mediabunny](https://mediabunny.dev) for the video files.
 - [ts-fsrs](https://github.com/open-spaced-repetition/ts-fsrs) for the schedule, and
   [Inter](https://rsms.me/inter/) and [Newsreader](https://fonts.google.com/specimen/Newsreader) for
   the page's two voices.

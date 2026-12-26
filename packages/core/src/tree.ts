@@ -4,7 +4,7 @@
 import { ChildNode, Node, defaultGame, makeComment, makePgn, parseComment, parsePgn, startingPosition, type Evaluation, type PgnNodeData } from 'chessops/pgn';
 import { makeFen } from 'chessops/fen';
 import { START_FEN, anyToMove, describeMove, makeSquare, mustPosition, parsePosition, parseSquare, type MoveInfo } from './chess.ts';
-import { standardCastling } from './setup.ts';
+import { checkSetup, standardCastling } from './setup.ts';
 import type { Gauge, Judged } from './labels.ts';
 
 export type NodeId = string;
@@ -46,6 +46,8 @@ export type TreeNode = {
   gauge?: Gauge;
   /** this node's move, labelled by the engine's grading (feature A17) */
   judged?: Judged;
+  /** a review looked at this move twice and got two different answers: it has no label (B11) */
+  unsure?: boolean;
 };
 
 export type MoveTree = {
@@ -174,7 +176,14 @@ function writeComment(node: TreeNode): string {
   return makeComment({ text: node.comment ?? '', shapes, clock: node.clock, emt: node.emt, evaluation: node.sourceEval }).trim();
 }
 
-export type PgnImport = { ok: true; tree: MoveTree; games: number; result: string } | { ok: false; reason: string };
+/** `illegal`: the first move that could not be read ("39. Kh3"); `cut`: it was in the main line, so the game stops early. */
+export type PgnImport = { ok: true; tree: MoveTree; games: number; result: string; illegal?: string; cut?: boolean } | { ok: false; reason: string };
+
+/** "39. Kh3" or "39... Kh3": a move as it is written in a game, from the position before it. */
+function numbered(fen: string, san: string): string {
+  const [, turn, , , , n] = fen.split(' ');
+  return `${n}${turn === 'b' ? '...' : '.'} ${san}`;
+}
 
 /** Read the first game of a PGN (with variations and comments). A bare FEN is accepted too. */
 export function importPgn(text: string): PgnImport {
@@ -191,23 +200,37 @@ export function importPgn(text: string): PgnImport {
   tree.headers = Object.fromEntries(game.headers);
   // a comment before the first move belongs to the starting position (a study chapter's drawings live there)
   readComments(tree.nodes[tree.root]!, game.comments ?? []);
-  let bad: string | null = null;
-  const walk = (pgnNode: Node<PgnNodeData>, treeId: NodeId) => {
-    for (const child of pgnNode.children) {
+  let bad: string | undefined;
+  let cut = false;
+  const walk = (pgnNode: Node<PgnNodeData>, treeId: NodeId, main: boolean) => {
+    for (const [i, child] of pgnNode.children.entries()) {
       const r = addMove(tree, treeId, child.data.san);
       if (!r.ok) {
-        bad ??= `${child.data.san} (after ${movesTo(tree, treeId).join(' ') || 'the start'})`;
+        bad ??= numbered(tree.nodes[treeId]!.fen, child.data.san);
+        if (main && i === 0) cut = true;
         continue; // skip this branch, keep the rest
       }
       const node = tree.nodes[r.id]!;
       readComments(node, [...(child.data.startingComments ?? []), ...(child.data.comments ?? [])]);
       if (child.data.nags?.length) node.nags = [...child.data.nags];
-      walk(child, r.id);
+      walk(child, r.id, main && i === 0);
     }
   };
-  walk(game.moves, tree.root);
+  walk(game.moves, tree.root, true);
   if (bad && Object.keys(tree.nodes).length === 1) return { ok: false, reason: `illegal move in the PGN: ${bad}` };
-  return { ok: true, tree, games: games.length, result: game.headers.get('Result') ?? '*' };
+  return { ok: true, tree, games: games.length, result: game.headers.get('Result') ?? '*', ...(bad ? { illegal: bad } : {}), ...(cut ? { cut } : {}) };
+}
+
+/** Why a pasted text is not a game or a position, or null when it is one: the board is not cleared for it. */
+export function loadProblem(text: string): string | null {
+  const r = importPgn(text);
+  if (!r.ok || r.games === 0 || Object.keys(r.tree.nodes).length > 1) return null; // the reader has its own reasons
+  if (/^\s*(?:[1-8pnbrqk]+\/){3,}/i.test(text)) {
+    const fen = checkSetup(text);
+    return fen.ok ? null : fen.reason;
+  }
+  if (r.tree.rootFen !== START_FEN || /\[\s*FEN\s/i.test(text)) return null; // a set-up position with no moves yet
+  return 'No moves were found in that text. Paste a PGN or a FEN.';
 }
 
 export function exportPgn(tree: MoveTree, headers: Record<string, string> = {}): string {

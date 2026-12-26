@@ -19,6 +19,7 @@ import {
   ongoingFromChessCom,
   ongoingFromLichess,
   outcomeOf,
+  playedHere,
   parseGameLink,
   playLine,
   readTimeControl,
@@ -147,7 +148,13 @@ describe('a pasted PGN', () => {
 
   it('with no site gets an id of its own: the same game pasted twice is the same game', () => {
     const bare = '[White "A"]\n[Black "B"]\n[Result "0-1"]\n\n1. f3 e5 2. g4 Qh4# 0-1';
+    // a game with a move that is not legal is refused: it would be reviewed as if it had ended there
+    expect(fromPgn('[White "A"]\n[Black "B"]\n[Result "1-0"]\n\n1. e4 e5 2. Nf3 Ke6 3. Nxe5 1-0', [])).toMatchObject({ ok: false, why: 'unreadable', reason: '2... Ke6 is not a legal move there, so the game cannot be read to its end.' });
+    // a game played in this app: no clock is not a Daily game, and it was not pasted
+    const bot = fromPgn('[Event "Chess Coach: game against a bot"]\n[Site "Chess Coach"]\n[White "You"]\n[Black "Pip (bot, 600)"]\n[Result "0-1"]\n[TimeControl "-"]\n\n1. f3 e5 2. g4 Qh4# 0-1');
+    expect(bot.ok && [bot.game.timeClass, bot.game.timeControl, playedHere(bot.game)]).toEqual(['unknown', 'no clock', true]);
     const a = fromPgn(bare, []);
+    expect(a.ok && playedHere(a.game)).toBe(false);
     const b = fromPgn(`${bare}\n`, []);
     expect(a.ok && b.ok && a.game.site === 'pgn' && a.game.siteId === b.game.siteId).toBe(true);
     const c = fromPgn(bare.replace('"A"', '"C"'), []);

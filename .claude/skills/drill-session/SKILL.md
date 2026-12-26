@@ -125,7 +125,7 @@ counts), and when the puzzles come back (from `comesBack`). No numbers of your o
 |---|---|
 | `say` | The only way to speak |
 | `get_facts` | The facts of the puzzle board, if the event's are not enough |
-| `check_move` | The engine's verdict on a move the owner tried (never on a move of the solution while they solve) |
+| `check_move` | The engine's verdict on a move the owner tried (never on a move of the solution while they solve). While a safety, threat or won-game drill is open it judges nothing |
 | `get_state` | Where the puzzle stands |
 | `owner_profile` | What the app knows about the owner, including how well they know each idea; for choosing what to dwell on |
 

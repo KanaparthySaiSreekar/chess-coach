@@ -8,8 +8,15 @@
 //
 // The cards are made from live lines only (the review screen's approval), and only down to the
 // owner's depth. Nothing on a card is made up here: moves and words come from gated lines.
+//
+// Whole lines (D14, WP 8.20) is the other way through the same cards, and the default: the app plays
+// the opponent's moves and the owner plays theirs, from the line's first move. The owner is asked
+// before anything is shown, also for a move never met (a setting shows those first, then asks the line
+// again from memory). A wrong move is tried again once; then, or when the owner asks, the move is
+// shown. Every position answered is the same card as in the other drill, on the same schedule, so
+// nothing is learned twice.
 
-import { asksWhy, describeMove, gateV1Opening, gateV6, isCardMove, mustPosition, openingCardKey, openingCards, plainText, trapCard, uciToMove, type ContentItem, type Grade, type Licence, type OpeningCard, type OpeningView, type RepLine, type TrapItem } from '@chess-coach/core';
+import { START_FEN, asksWhy, describeMove, drillLines, gateV1Opening, gateV6, isCardMove, lineSteps, mustPosition, openingCardKey, openingCards, pickLine, plainText, positionKey, trapCard, uciToMove, type ContentItem, type DrillLine, type DrillLineState, type Grade, type Licence, type OpeningCard, type OpeningMoveResult, type OpeningRunView, type OpeningScope, type OpeningView, type RepLine, type TrapItem } from '@chess-coach/core';
 import type { Db } from './db.ts';
 import { DrillDeck, type PickOptions, type Stored } from './drill-deck.ts';
 
@@ -36,16 +43,55 @@ export type OpeningTrainerOptions = {
   /** what the coach may want to know (a new card, a miss, the owner's words for the why) */
   onEvent?: (e: OpeningEvent) => void;
   now?: () => Date;
+  /** what Practice is (D14): whole lines, or single positions (the default when not given) */
+  drill?: () => 'lines' | 'positions';
+  /** a move never met (D14): asked like any other, or shown first (the default when not given) */
+  newMoves?: () => 'ask' | 'show';
+  /** whole lines: how long the board rests before the opponent's move (ms) */
+  replyMs?: number;
+  /** whole lines: the coach is about to say something on this position, so the line waits for the owner to go on */
+  hold?: () => boolean;
 };
 
-const EMPTY = '8/8/8/8/8/8/8/8 w - - 0 1';
+
+/** The name a line without a chapter is listed under. */
+const NO_CHAPTER = 'All lines';
+
+/** A line with the key of the card at each of the owner's moves (in step with `steps`; empty at the opponent's). */
+type PracticeLine = DrillLine & { cardKeys: string[] };
+
+/** A line being played. */
+type Run = {
+  /** when this go at it began (ms) */
+  since: number;
+  line: PracticeLine;
+  why: 'due' | 'new' | 'again';
+  pass: 'learn' | 'memory';
+  /** the step on the board: the owner's move asked, or the opponent's about to be played */
+  at: number;
+  cards: Map<number, Stored<OpeningCard>>;
+  results: Map<number, OpeningMoveResult>;
+  ids: number[];
+  /** on the owner's move now: wrong tries */
+  slips: number;
+  /** after a miss, or while the coach speaks: the line waits for the owner */
+  waits: boolean;
+  prev?: OpeningRunView['prev'];
+};
 
 export class OpeningTrainer {
   view: OpeningView;
   private card: Stored<OpeningCard> | null = null;
   private missed = false;
   private whyMissed = false;
+  private hinted = false;
   private startedAt = 0;
+  private run: Run | null = null;
+  private timer: ReturnType<typeof setTimeout> | null = null;
+  /** the live lines to practise whole, by repertoire: all of them, and chapter by chapter (made by sync) */
+  private lines = new Map<number, { all: PracticeLine[]; chapters: Map<string, PracticeLine[]> }>();
+  private lastLine: string | undefined;
+  private readonly stepsKept = new Map<string, ReturnType<typeof lineSteps>>();
   private readonly deck: DrillDeck<OpeningCard>;
   private readonly o: OpeningTrainerOptions;
 
@@ -56,7 +102,19 @@ export class OpeningTrainer {
   }
 
   private idle(problem?: string): OpeningView {
-    return { status: 'idle', fen: EMPTY, you: 'white', line: [], startFen: EMPTY, tries: 0, ...this.counts(), problem, scopes: this.scopes() };
+    const s = this.scope();
+    const you = (s.repertoire !== null && this.o.db.repertoire(s.repertoire)?.colour) || 'white';
+    return { status: 'idle', drill: this.drill(), fen: START_FEN, you, line: [], startFen: START_FEN, tries: 0, ...this.counts(), problem, scopes: this.scopes() };
+  }
+
+  /** Whole lines or single positions; a trap is always a single position. */
+  private drill(): 'lines' | 'positions' {
+    return this.scope().traps ? 'positions' : (this.o.drill?.() ?? 'positions');
+  }
+
+  /** Is a move never met shown before it is asked? */
+  private showsFirst(): boolean {
+    return (this.o.newMoves?.() ?? 'show') === 'show';
   }
 
   private set(view: Partial<OpeningView>) {
@@ -65,14 +123,15 @@ export class OpeningTrainer {
   }
 
   /** What the sitting draws from (D11): one repertoire and some of its chapters, or everything (the traps only then). */
-  scope(): { repertoire: number | null; chapters?: string[] } {
-    const s = this.o.db.syncGet<{ repertoire: number | null; chapters?: string[] }>('openings.scope')?.value;
+  scope(): OpeningScope {
+    const s = this.o.db.syncGet<OpeningScope>('openings.scope')?.value;
     return s && (s.repertoire === null || this.o.db.repertoire(s.repertoire)) ? s : { repertoire: null };
   }
 
-  setScope(repertoire: number | null, chapters?: string[]) {
-    const s = { repertoire: repertoire !== null && this.o.db.repertoire(repertoire) ? repertoire : null, chapters: repertoire !== null && chapters?.length ? chapters : undefined };
+  setScope(repertoire: number | null, chapters?: string[], traps = false) {
+    const s: OpeningScope = { repertoire: repertoire !== null && this.o.db.repertoire(repertoire) ? repertoire : null, chapters: repertoire !== null && chapters?.length ? chapters : undefined, ...(traps && repertoire === null ? { traps: true } : {}) };
     this.o.db.syncSet('openings.scope', s);
+    this.stopRun();
     this.card = null;
     this.view = this.idle();
     this.o.onChange();
@@ -89,16 +148,46 @@ export class OpeningTrainer {
     const s = this.scope();
     const perDay = this.o.newPerDay?.() ?? Infinity;
     return {
-      filter: s.repertoire === null ? undefined : (it) => it.body.repertoire === s.repertoire && !it.body.trap && (!s.chapters?.length || (it.body.chapters ?? []).some((c) => s.chapters!.includes(c))),
+      filter: s.traps ? (it) => !!it.body.trap : s.repertoire === null ? undefined : (it) => it.body.repertoire === s.repertoire && !it.body.trap && (!s.chapters?.length || (it.body.chapters ?? [NO_CHAPTER]).some((c) => s.chapters!.includes(c))),
       // new cards in the repertoire's teaching order: chapter by chapter, the first lines' first moves first
       freshOrder: (a, b) => a.body.repertoire - b.body.repertoire || (a.body.order ?? 1e9) - (b.body.order ?? 1e9) || a.id - b.id,
-      newLeft: Math.max(0, perDay - this.o.db.firstAnsweredSince('opening', this.today())),
+      // the traps are a handful, chosen on purpose: the day's limit is for the lines
+      newLeft: s.traps ? Infinity : Math.max(0, perDay - this.o.db.firstAnsweredSince('opening', this.today())),
     };
   }
 
-  private counts(): Pick<OpeningView, 'ready' | 'due' | 'left' | 'scope' | 'newToday' | 'newPerDay'> {
+  private counts(): Pick<OpeningView, 'ready' | 'due' | 'left' | 'scope' | 'newToday' | 'newPerDay' | 'traps' | 'lines' | 'depth'> {
     const perDay = this.o.newPerDay?.();
-    return { ...this.deck.counts(this.picking()), scope: this.scope(), newToday: this.o.db.firstAnsweredSince('opening', this.today()), newPerDay: perDay };
+    const lines = this.drill() === 'lines' ? this.scopeLines() : undefined;
+    return {
+      ...this.deck.counts(this.picking()),
+      scope: this.scope(),
+      newToday: this.o.db.firstAnsweredSince('opening', this.today()),
+      newPerDay: perDay,
+      traps: this.o.db.listContent({ status: 'live', type: 'trap', limit: 1000 }).length,
+      ...(lines ? { lines: { total: lines.length, learned: this.learned(lines) }, depth: this.o.depthMoves() } : {}),
+    };
+  }
+
+  /** The lines the choice holds, in teaching order. */
+  private scopeLines(): PracticeLine[] {
+    const s = this.scope();
+    if (s.repertoire === null) return [...this.lines.values()].flatMap((r) => r.all);
+    const r = this.lines.get(s.repertoire);
+    if (!r) return [];
+    return s.chapters?.length ? s.chapters.flatMap((c) => r.chapters.get(c) ?? []) : r.all;
+  }
+
+  /** How many of these lines have been played through from memory without a slip. */
+  private learned(lines: readonly PracticeLine[]): number {
+    const runs = new Map<number, ReturnType<Db['lineRuns']>>();
+    let n = 0;
+    for (const l of lines) {
+      let r = runs.get(l.repertoire);
+      if (!r) runs.set(l.repertoire, (r = this.o.db.lineRuns(l.repertoire)));
+      if (r.get(l.key)?.clean) n++;
+    }
+    return n;
   }
 
   /** The repertoires there are cards for, chapter by chapter (a card counts under its first chapter), with how many are new and due. */
@@ -106,6 +195,7 @@ export class OpeningTrainer {
     const asked = this.o.db.attempted('opening');
     const due = new Set(this.o.db.dueCards(this.deck.now().toISOString(), ['opening']).map((d) => d.id));
     const out = new Map<number, NonNullable<OpeningView['scopes']>[number]>();
+    const order = new Map<NonNullable<OpeningView['scopes']>[number]['chapters'][number], number>();
     for (const it of this.o.db.listContent({ status: 'live', type: 'opening', limit: 100_000 }) as unknown as Stored<OpeningCard>[]) {
       const c = it.body;
       if (c.trap) continue;
@@ -113,18 +203,31 @@ export class OpeningTrainer {
       if (!r) {
         const rep = this.o.db.repertoire(c.repertoire);
         if (!rep) continue;
-        out.set(c.repertoire, (r = { id: rep.id, name: rep.name, colour: rep.colour, chapters: [] }));
+        out.set(c.repertoire, (r = { id: rep.id, name: rep.name, colour: rep.colour, lines: 0, learned: 0, chapters: [] }));
       }
-      const name = c.chapters?.[0] ?? 'All lines';
+      const name = c.chapters?.[0] ?? NO_CHAPTER;
       let ch = r.chapters.find((x) => x.name === name);
-      if (!ch) r.chapters.push((ch = { name, cards: 0, fresh: 0, due: 0, order: c.order ?? 1e9 } as (typeof r.chapters)[number] & { order: number }));
-      const o = ch as typeof ch & { order: number };
-      o.order = Math.min(o.order, c.order ?? 1e9);
+      if (!ch) r.chapters.push((ch = { name, cards: 0, fresh: 0, due: 0, lines: 0, learned: 0 }));
+      order.set(ch, Math.min(order.get(ch) ?? 1e9, c.order ?? 1e9));
       ch.cards++;
       if (!asked.has(it.id)) ch.fresh++;
       if (due.has(it.id)) ch.due++;
     }
-    return [...out.values()].map((r) => ({ ...r, chapters: (r.chapters as ((typeof r.chapters)[number] & { order: number })[]).sort((a, b) => a.order - b.order).map(({ name, cards, fresh, due: d }) => ({ name, cards, fresh, due: d })) }));
+    for (const r of out.values()) {
+      r.chapters.sort((a, b) => order.get(a)! - order.get(b)!);
+      const held = this.lines.get(r.id);
+      if (!held) continue;
+      r.lines = held.all.length;
+      r.learned = this.learned(held.all);
+      // a chapter whose every position belongs first to another one has lines all the same
+      for (const [name, lines] of held.chapters) {
+        let ch = r.chapters.find((x) => x.name === name);
+        if (!ch) r.chapters.push((ch = { name, cards: 0, fresh: 0, due: 0, lines: 0, learned: 0 }));
+        ch.lines = lines.length;
+        ch.learned = this.learned(lines);
+      }
+    }
+    return [...out.values()];
   }
 
   /**
@@ -135,10 +238,12 @@ export class OpeningTrainer {
   sync(): { cards: number; added: number; removed: number } {
     const db = this.o.db;
     const wanted = new Map<string, { card: OpeningCard; source: string; licence: Licence; level: string }>();
+    this.lines = new Map();
     for (const r of db.repertoires()) {
       const rep = db.repertoire(r.id)!;
       const live = db.repertoireItems<RepLine>(r.id).filter((x) => x.status === 'live').map((x) => x.body);
       if (!live.length) continue;
+      this.lines.set(r.id, this.practiceLines(r.id, live));
       for (const card of openingCards(r.id, live, db.repTexts(r.id), this.o.depthMoves())) wanted.set(openingCardKey(card), { card, source: rep.source, licence: rep.licence as Licence, level: rep.level ?? '400–700' });
     }
     // the trap pack's live traps are cards too (WP 8.9)
@@ -158,6 +263,12 @@ export class OpeningTrainer {
     for (const e of existing) {
       if (wanted.has(e.key) || e.status === 'draft') continue;
       if (this.card?.id === e.id) this.card = null;
+      // a line being played that is not live any more ends there
+      if (this.run && [...this.run.cards.values()].some((c) => c.id === e.id)) {
+        this.stopRun();
+        this.card = null;
+        this.view = this.idle();
+      }
       // put aside, not deleted: if its line comes back (re-approved, re-validated), the card comes back with its schedule and history
       db.setContentStatus(e.id, 'draft');
       removed++;
@@ -167,18 +278,281 @@ export class OpeningTrainer {
     return { cards: wanted.size, added, removed };
   }
 
-  /** The next card: one due again first, then a new one. */
-  next(): { ok: true } | { ok: false; reason: string } {
+  // ------------------------------------------------------------ whole lines (D14)
+
+  /** A repertoire's live lines as they are practised: all of them, and chapter by chapter, in teaching order. */
+  private practiceLines(repertoire: number, live: readonly RepLine[]): { all: PracticeLine[]; chapters: Map<string, PracticeLine[]> } {
+    const depth = this.o.depthMoves();
+    const stepsOf = (line: RepLine) => {
+      const key = `${line.colour}|${line.startFen}|${line.moves.join(' ')}`;
+      let steps = this.stepsKept.get(key);
+      if (!steps) this.stepsKept.set(key, (steps = lineSteps(line)));
+      return steps;
+    };
+    const made = (lines: readonly RepLine[]): PracticeLine[] =>
+      drillLines(repertoire, lines, depth, stepsOf).map((l) => ({ ...l, cardKeys: l.steps.map((s) => (s.mine ? openingCardKey({ repertoire, key: positionKey(s.fenBefore) }) : '')) }));
+    const by = new Map<string, RepLine[]>();
+    for (const line of [...live].sort((a, b) => (a.order ?? 1e9) - (b.order ?? 1e9))) by.set(line.chapter ?? NO_CHAPTER, [...(by.get(line.chapter ?? NO_CHAPTER) ?? []), line]);
+    return { all: made(live), chapters: new Map([...by].map(([name, lines]) => [name, made(lines)])) };
+  }
+
+  /** The next line: see `pickLine`. Nothing from a game still being played. */
+  private nextLine(learnNew: boolean): { ok: true } | { ok: false; reason: string } {
+    const db = this.o.db;
+    const ids = new Map(db.contentKeys('opening').filter((k) => k.status === 'live').map((k) => [k.key, k.id]));
+    const asked = db.attempted('opening');
+    const due = new Set(db.dueCards(this.deck.now().toISOString(), ['opening']).map((d) => d.id));
+    const runs = new Map([...this.lines.keys()].map((id) => [id, db.lineRuns(id)]));
+    const stateOf = (l: PracticeLine): DrillLineState => {
+      const mine = l.cardKeys.filter(Boolean).map((k) => ids.get(k)!);
+      return { due: mine.filter((id) => due.has(id)).length, fresh: mine.filter((id) => !asked.has(id)).length, last: runs.get(l.repertoire)?.get(l.key)?.last };
+    };
+    // every move of the owner's has its live card (one quarantined by its own check leaves the line out)
+    const lines = this.scopeLines().filter((l) => l.cardKeys.every((k) => !k || ids.has(k)));
+    const newLeft = this.picking().newLeft ?? Infinity;
+    const out = new Set<string>();
+    let blocked: string | null = null;
+    for (;;) {
+      const pick = pickLine(lines.filter((l) => !out.has(l.key)), stateOf, { newLeft, learnNew, not: this.lastLine });
+      if (!pick) break;
+      const line = pick.line;
+      const guarded = this.o.guard(line.steps.map((s) => s.fenBefore));
+      const cards = new Map(line.steps.flatMap((s, i) => (s.mine ? [[i, db.getContent(ids.get(line.cardKeys[i]!)!) as unknown as Stored<OpeningCard>] as const] : [])));
+      if (guarded || [...cards].some(([i, c]) => c.body.move.uci !== line.steps[i]!.uci)) {
+        blocked ??= guarded;
+        out.add(line.key);
+        continue;
+      }
+      this.lastLine = line.key;
+      this.run = { since: Date.now(), line, why: pick.why, pass: stateOf(line).fresh && this.showsFirst() ? 'learn' : 'memory', at: -1, cards, results: new Map(), ids: [], slips: 0, waits: false };
+      this.card = null;
+      this.view = { ...this.idle(), fen: line.startFen, you: line.colour, startFen: line.startFen, repertoire: db.repertoire(line.repertoire)?.name, chapter: this.chapterOf(line) };
+      this.advance();
+      return { ok: true };
+    }
+    this.card = null;
+    const problem =
+      blocked ??
+      (lines.length
+        ? `That is today's ${this.o.newPerDay?.() ?? ''} new positions. The rest come tomorrow, or learn another line now.`
+        : this.scope().repertoire !== null
+          ? 'Nothing to practise in this choice yet: none of its lines are live.'
+          : 'Nothing to practise yet: none of your lines are live.');
+    this.view = this.idle(problem);
+    this.o.onChange();
+    return { ok: false, reason: problem };
+  }
+
+  /** The chapter a line is practised under: the one chosen, else the one it is taught in first. */
+  private chapterOf(line: PracticeLine): string | undefined {
+    const chosen = this.scope().chapters;
+    return line.chapters.find((c) => chosen?.includes(c)) ?? line.chapters[0];
+  }
+
+  private stopRun() {
+    if (this.timer) clearTimeout(this.timer);
+    this.timer = null;
+    this.run = null;
+  }
+
+  /** The line as the page sees it, with the first `played` steps on the board: nothing to come is in it. */
+  private runView(played: number, more: Partial<OpeningRunView> = {}): OpeningRunView {
+    const r = this.run!;
+    const last = played > 0 ? r.line.steps[played - 1]!.uci : undefined;
+    return {
+      since: r.since,
+      why: r.why,
+      pass: r.pass,
+      moves: r.line.steps.slice(0, played).map((s, i) => ({ san: s.san, mine: s.mine, result: r.results.get(i) })),
+      total: r.line.cardKeys.filter(Boolean).length,
+      lastMove: last ? [last.slice(0, 2), last.slice(2, 4)] : undefined,
+      prev: r.prev,
+      ids: r.ids,
+      waits: r.waits || undefined,
+      ...more,
+    };
+  }
+
+  /** The line changes on the page (the counts stay as they are: they move when a position is answered). */
+  private show(view: Partial<OpeningView>) {
+    this.view = { ...this.view, ...view };
+    this.o.onChange();
+  }
+
+  /** The next step of the line: the opponent's move after a moment, the owner's asked, or the end. */
+  private advance() {
+    const run = this.run;
+    if (!run) return;
+    const step = run.line.steps[++run.at];
+    run.waits = false;
+    if (!step) return this.passOver();
+    if (step.mine) return this.askStep();
+    // the opponent's move: the board rests as it stands, then the move is played
+    const before = run.line.steps[run.at - 1];
+    this.show({ status: 'reply', ...(before ? { after: step.fenBefore } : { id: undefined, fen: step.fenBefore, after: undefined, line: [], ...this.hidden() }), played: undefined, run: this.runView(run.at) });
+    const go = () => {
+      this.timer = null;
+      if (this.run === run) this.advance();
+    };
+    if (!this.o.replyMs) return go();
+    this.timer = setTimeout(go, this.o.replyMs);
+  }
+
+  /** What the view of a move shown leaves behind, taken off when the next one is asked. */
+  private hidden(): Partial<OpeningView> {
+    return { move: undefined, why: undefined, idea: undefined, wordsBy: undefined, replies: undefined, after: undefined, played: undefined, punish: undefined, book: undefined, strong: undefined, hintAt: undefined };
+  }
+
+  /** The owner's move: shown first when the position is new (and the line is being learned), else asked. */
+  private askStep() {
+    const run = this.run!;
+    const item = run.cards.get(run.at)!;
+    const step = run.line.steps[run.at]!;
+    // the position as this line reaches it (a card's own line may be another move order)
+    this.card = { ...item, body: { ...item.body, fen: step.fenBefore, line: run.line.steps.slice(0, run.at).map((s) => s.san), startFen: run.line.startFen } };
+    this.missed = false;
+    run.slips = 0;
+    this.hinted = false;
+    if (!run.ids.includes(item.id)) run.ids = [...run.ids, item.id];
+    this.startedAt = Date.now();
+    const c = this.card.body;
+    const isNew = run.pass === 'learn' && !this.o.db.attemptsOf(item.id).length;
+    this.show({ ...this.hidden(), status: isNew ? 'learn' : 'ask', id: item.id, since: this.startedAt, fen: c.fen, you: c.colour, line: c.line, startFen: c.startFen, book: c.book, strong: c.strong, punish: c.punish, ...(isNew ? this.shown(c) : {}), run: this.runView(run.at) });
+  }
+
+  /** A move on the board while a line is played. */
+  private runMove(uci: string, san: string) {
+    const run = this.run!;
+    const v = this.view;
+    const c = this.card!.body;
+    if (isCardMove(c, uci)) return void this.stepDone();
+    if (v.status !== 'ask') return this.show({ tries: v.tries + 1 });
+    run.slips++;
+    // a second wrong move: the line's move is shown, and the owner plays it before going on
+    if (run.slips >= 2) return this.reveal(san);
+    this.show({ played: san, tries: v.tries + 1, run: this.runView(run.at, { slipAt: uci.slice(2, 4) }) });
+  }
+
+  /** The move is shown (after a miss, or because the owner asked); they play it before going on. */
+  private reveal(played?: string) {
+    const c = this.card!.body;
+    this.missed = true;
+    this.show({ status: 'wrong', played, hintAt: undefined, tries: this.view.tries + 1, ...this.shown(c), trap: this.trapView(c), ...(this.run ? { run: this.runView(this.run.at) } : {}) });
+    if (played) this.o.onEvent?.({ kind: 'opening_miss', card: c, played });
+  }
+
+  /** A hint, in either drill: which piece moves; asked again, the move. */
+  hint() {
+    if (!this.card || this.view.status !== 'ask') return;
+    if (this.hinted) return this.reveal();
+    this.hinted = true;
+    this.show({ played: undefined, hintAt: this.card.body.move.uci.slice(0, 2), ...(this.run ? { run: this.runView(this.run.at) } : {}) });
+  }
+
+  /** The owner gives up on this move: it is shown, and they play it. */
+  showMove() {
+    if (this.card && this.view.status === 'ask') this.reveal();
+  }
+
+  /**
+   * The owner's move is played: how it went is kept with its card (a new position, one due again, or
+   * one that went wrong; a right answer ahead of its day is practice and moves nothing), and the line
+   * goes on, unless there is something to read first.
+   */
+  private async stepDone() {
+    const run = this.run!;
+    const item = this.card!;
+    const at = run.at;
+    const result: OpeningMoveResult = this.view.status === 'learn' ? 'new' : this.missed ? 'missed' : run.slips || this.hinted ? 'slip' : 'right';
+    run.results.set(at, result);
+    const out = this.shown(item.body);
+    run.prev = { san: item.body.move.san, why: out.why, idea: out.idea, wordsBy: out.wordsBy };
+    this.show({ status: 'right', played: undefined, ...out, run: this.runView(at + 1) });
+    const db = this.o.db;
+    const stored = db.getCard(item.id);
+    if (result !== 'right' || !stored || stored.dueAt <= this.deck.now().toISOString()) {
+      const grade: Grade = result === 'missed' ? 'again' : result === 'slip' ? 'hard' : 'good';
+      db.addAttempt({ contentId: item.id, result: result === 'missed' ? 'shown' : 'solved', hints: this.hinted ? 1 : 0, misses: run.slips, ms: Date.now() - this.startedAt, again: false });
+      await this.deck.grade(item.id, grade);
+      db.logEvent('opening_card', { id: item.id, grade, line: true });
+    }
+    if (this.run !== run || run.at !== at) return;
+    if (result === 'missed' || this.o.hold?.()) {
+      run.waits = true;
+      return this.set({ run: this.runView(at + 1) });
+    }
+    this.set({});
+    this.advance();
+  }
+
+  /** The end of the line: a new one comes again from memory; one played from memory is recorded. */
+  private passOver() {
+    const run = this.run!;
+    const n = run.line.steps.length;
+    run.at = n;
+    if (run.pass === 'learn') return this.show({ status: 'memory', run: this.runView(n) });
+    const clean = [...run.results.values()].every((r) => r === 'right');
+    this.o.db.addLineRun(run.line.repertoire, run.line.key, clean, this.deck.now().toISOString());
+    this.o.db.logEvent('opening_line', { repertoire: run.line.repertoire, line: run.line.steps.map((s) => s.san).join(' '), clean });
+    this.set({ status: 'done', run: this.runView(n), scopes: this.scopes() });
+  }
+
+  /** Go on: after reading what a miss showed, or from a new line shown to the same line from memory. */
+  goOn() {
+    const run = this.run;
+    if (!run) return;
+    if (this.view.status === 'right' && run.waits) return this.advance();
+    if (this.view.status === 'memory') return this.fromTheStart('memory');
+  }
+
+  /** The same line again, from its first move (over: from memory; still being shown: shown again from there). */
+  again() {
+    const run = this.run;
+    if (run) this.fromTheStart(this.view.status === 'done' || this.view.status === 'memory' ? 'memory' : run.pass);
+  }
+
+  private fromTheStart(pass: Run['pass']) {
+    const run = this.run!;
+    if (this.timer) clearTimeout(this.timer);
+    this.timer = null;
+    this.card = null;
+    this.run = { ...run, since: Date.now(), pass, at: -1, results: new Map(), slips: 0, waits: false, prev: undefined };
+    this.advance();
+  }
+
+  // ------------------------------------------------------------ single positions (D3)
+
+  /** In place of the day's plan: a new line or position whatever the limit, else the position answered longest ago. */
+  learnNew(): { ok: true } | { ok: false; reason: string } {
+    return this.next(true);
+  }
+
+  /** The position answered longest ago: practice ahead of its day. */
+  private answeredLongestAgo(filter: PickOptions<OpeningCard>['filter']): Stored<OpeningCard> | null {
+    const live = (this.o.db.listContent({ status: 'live', type: 'opening', limit: 100_000 }) as unknown as Stored<OpeningCard>[]).filter((x) => !filter || filter(x));
+    return live
+      .map((x) => ({ x, last: this.o.db.attemptsOf(x.id).at(-1)?.at ?? '' }))
+      .sort((a, b) => a.last.localeCompare(b.last))
+      .map((y) => y.x)
+      .find((x) => !this.o.guard([x.body.fen])) ?? null;
+  }
+
+  /** The next line or position: what is due again first, then a new one. */
+  next(anyway = false): { ok: true } | { ok: false; reason: string } {
+    this.stopRun();
     this.sync();
-    const picking = this.picking();
-    const item = this.deck.pick(picking);
+    if (this.drill() === 'lines') return this.nextLine(anyway);
+    // the traps, when they are what was chosen, can always be practised
+    anyway ||= !!this.scope().traps;
+    const picking = { ...this.picking(), ...(anyway ? { newLeft: Infinity } : {}) };
+    const item = this.deck.pick(picking) ?? (anyway ? this.answeredLongestAgo(picking.filter) : null);
     if (!item) {
       this.card = null;
       const c = this.deck.counts(picking);
       const problem = c.ready
         ? picking.newLeft === 0 && this.deck.counts({ ...picking, newLeft: Infinity }).left > 0
-          ? `That is today's ${this.o.newPerDay?.() ?? ''} new positions, and nothing is due again: more tomorrow (the number is a setting).`
-          : 'Nothing more to drill today: the cards come back when they are due.'
+          ? `That is today's ${this.o.newPerDay?.() ?? ''} new positions, and nothing is due again. More come tomorrow.`
+          : 'Nothing is due today: each position comes back when it is time.'
         : this.scope().repertoire !== null
           ? 'No live cards in this choice yet: approve its lines under Game → Review content…, or practise everything.'
           : 'No opening cards yet. They are made from the repertoire lines you approve under Game → Review content…';
@@ -189,13 +563,17 @@ export class OpeningTrainer {
     this.card = item;
     this.missed = false;
     this.whyMissed = false;
+    this.hinted = false;
     this.startedAt = Date.now();
-    const isNew = !this.o.db.attemptsOf(item.id).length;
+    // a move never met is shown first only when the owner chose that: otherwise it is theirs to find
+    const isNew = this.showsFirst() && !this.o.db.attemptsOf(item.id).length;
     const c = item.body;
     const rep = this.o.db.repertoire(c.repertoire);
     this.view = {
       status: isNew ? 'learn' : 'ask',
+      drill: 'positions',
       id: item.id,
+      since: this.startedAt,
       fen: c.fen,
       you: c.colour,
       line: c.line,
@@ -203,6 +581,7 @@ export class OpeningTrainer {
       repertoire: c.trap ? 'Traps' : rep?.name,
       chapter: c.chapters?.[0],
       book: c.book,
+      strong: c.strong,
       punish: c.punish,
       // a trap's name would give the move away while the owner looks for it
       trap: c.trap ? { kind: c.trap.kind, name: isNew ? c.trap.name : undefined } : undefined,
@@ -242,6 +621,7 @@ export class OpeningTrainer {
     const legal = uciToMove(pos, uci);
     if (!legal) return this.set({ tries: v.tries + 1 });
     const san = describeMove(pos, legal).san;
+    if (this.run) return this.runMove(uci, san);
     if (!isCardMove(c, uci)) {
       if (v.status === 'ask') {
         // a miss: the move, its why and the idea are shown; the owner plays it before going on
@@ -282,8 +662,8 @@ export class OpeningTrainer {
   private async finish() {
     const item = this.card;
     if (!item) return;
-    const grade: Grade = this.missed ? 'again' : this.whyMissed ? 'hard' : 'good';
-    this.o.db.addAttempt({ contentId: item.id, result: this.missed ? 'shown' : 'solved', hints: 0, misses: this.missed ? 1 : 0, ms: Date.now() - this.startedAt, again: false });
+    const grade: Grade = this.missed ? 'again' : this.whyMissed || this.hinted ? 'hard' : 'good';
+    this.o.db.addAttempt({ contentId: item.id, result: this.missed ? 'shown' : 'solved', hints: this.hinted ? 1 : 0, misses: this.missed ? 1 : 0, ms: Date.now() - this.startedAt, again: false });
     await this.deck.grade(item.id, grade);
     this.o.db.logEvent('opening_card', { id: item.id, grade, why: this.view.status === 'why' ? !this.whyMissed : undefined });
     this.set({ status: 'right', ...this.shown(item.body), words: this.view.words, trap: this.trapView(item.body) });
@@ -295,9 +675,11 @@ export class OpeningTrainer {
   }
 
   close() {
+    this.stopRun();
     this.card = null;
     this.view = this.idle();
-    this.o.onChange();
+    // made again: how far the lines go may have been changed meanwhile
+    this.sync();
   }
 
   /** The card in hand, for the coach. */

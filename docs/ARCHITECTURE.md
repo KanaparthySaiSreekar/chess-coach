@@ -89,6 +89,7 @@ live coach messages and stored content.
 | Human-like bots | Maia-3 (`CSSLab/maia3`) in a Python sidecar | AGPL-3.0 | Predicts what a human of a given rating plays (D20) |
 | Database | SQLite through Node's built-in `node:sqlite` | public domain | No install, one file, easy backup. RC stability: all access goes through one module |
 | Spaced repetition | `ts-fsrs` (FSRS) | MIT | Current open scheduler; expanding intervals; Node ≥ 24. Installed 2026-11-15: 6.0.0 (FSRS-7), with its one dependency `@open-spaced-repetition/srs-kit` |
+| Video files | `mediabunny` (npm) | MPL-2.0 | Writes MP4 and WebM with the browser's own encoders, on this computer; no dependencies. Used unmodified (I21) |
 | Coach tools | `@modelcontextprotocol/sdk`, Streamable HTTP on localhost | MIT | The standard way to give Claude Code tools |
 | Coach runtime | Claude Code CLI, headless (`claude -p`) | Anthropic terms | The owner's own session and plan (D17) |
 | HTTP + WebSocket | Fastify + `ws` | MIT | Small and well known |
@@ -111,7 +112,7 @@ live coach messages and stored content.
 **BoardSession** is the single source of truth for what both sides see.
 
 ```ts
-type Mode = 'analysis' | 'review' | 'drill' | 'opening' | 'spar' | 'lesson' | 'course' | 'session';
+type Mode = 'analysis' | 'review' | 'drill' | 'opening' | 'spar' | 'lesson' | 'course' | 'session'; // on the wire: AppMode, one per tab ('today' is the session)
 
 type BoardSession = {
   mode: Mode;
@@ -162,6 +163,25 @@ type DemoLine = {
   they return to it; in a PGN the drawings are Lichess's `[%cal …]` and `[%csl …]` tags. On the
   coach's board the owner's drawings are not saved. A setting (`display.keepDrawings`) turns the
   board back into a scratch pad.
+- **A picture of the board (I19, D113).** `web/src/picture.ts` draws the board on the screen again on a
+  canvas: squares and pieces from the board library's own state and the page's styles, the arrows, boxes
+  and label from its drawing layers. It is saved as a PNG or copied; nothing is sent anywhere. Each board
+  puts itself on a list (`offerPicture`), and `pictureAllowed` (`core/picture.ts`) says which kinds may be
+  saved: never a course's.
+- **A video of a finished game (I21, D116).** `core/video.ts` is the plan: which games may become a video
+  (`videoProblem`: one of the owner's finished games on the analysis board, never a course's board, never
+  while the coach is still asking about a moment), which moves are in it (every move, or the highlights: the
+  key moments with two moves around each, and the end), how long each stays and what is written under it.
+  It reads the stored review and asks the engine nothing. `web/src/video.ts` draws each frame on a canvas
+  (1080×1350, 30 a second, the page's own board and pieces) and encodes it on this computer with
+  **Mediabunny** and the browser's own encoder (MP4, or WebM where the browser cannot make MP4); the music
+  is made from `videoMusic` by the browser's sound engine, so no recording is shipped. Nothing is sent
+  anywhere. Loaded only when a video is made.
+- **Sounds at the end, and premoves (I20, I22, D115).** `core/tune.ts` holds three short tunes as notes; the
+  page plays one when a game against a bot ends, under *Sounds*. A premove (`play.premoves`, off) lives on
+  the page only: the board keeps one move, and sends it as an ordinary move after the bot's answer if it is
+  then legal. It is dropped, and the page says so, when it is not legal, when the game does not go on with
+  the bot's next move (a takeback), or while the offer to take a blunder back is open.
 - **The board editor (I2, D50).** `setup` carries a FEN made by the editor (or pasted into it).
   `checkSetup` in `core/setup.ts` decides whether chess allows the position and gives the reason in
   plain words; the page shows it at once and the server checks again before the board is replaced.
@@ -336,8 +356,17 @@ The coach may name one move ("what if X?"); the engine does the rest.
 - On the *Puzzles* tab (the drill coach, WP 6.11, TRACKER D69) `get_state`, `get_facts` and
   `check_move` answer about the puzzle board, `say` is checked against it, and `annotate`,
   `show_position` and `play_line` refuse: the puzzle player draws and plays on its own board.
-  On the *Play a bot* tab (the sparring coach, WP 7.7) `get_state` and `get_facts` answer about the
+  On the *Play* tab (the sparring coach, WP 7.7) `get_state` and `get_facts` answer about the
   game, `check_move` and the board tools refuse, and `say` refuses any move the owner could play.
+  In a game against the coach (F10, WP 7.9) `say` lets a move through once the hints have reached it, or
+  when the owner named it; `check_move` judges only a move the owner named.
+- **The coach's tools answer about the board of the tab the owner is on (D120).** One function
+  (`App.tabBoard`) says which position that is, whose side the owner plays and whether a guard holds it
+  shut; `get_facts` and `check_move` both read it. While a safety, threat or won-game drill is open
+  `check_move` judges nothing. Outside the analysis board there is no demo board: `get_facts` with the
+  target "demo" and the drawing tools refuse. An answer about a go that is over (the next puzzle is up, the
+  next move of a practised line, the same drill started again, the owner has walked on in the repertoire)
+  is stale and is dropped (`App.newGo`).
 - After three rejected `say` calls for one event the scripted fallback answers and the event is closed.
   A message that is only too long is let through after one bounce: length is style, not truth.
 
@@ -489,6 +518,9 @@ The same builder serves live coaching, game review, puzzle explanations and cont
   (WP 5.4) "different" means a different kind of loss: a mate, a piece, a pawn, a missed chance. A
   slip that cost nothing concrete is a moment only when there is nothing else. The server side
   (`server/review.ts`) runs the two passes; the second is `check_move` itself (D54).
+  A third pass looks again at the other moves near the line between two labels; a move whose two answers
+  differ has no label ("not sure", B11, D112: `nearLine` and `settleLabel` in `core/review.ts`, kept on the
+  move as `TreeNode.unsure`). Lost material and forced mates always keep theirs (D47).
 - **Lichess's thresholds, confirmed in its source (2026-11-15):** `lila/modules/tree/src/main/Advice.scala`
   judges a drop in winning chances of 0.1 an inaccuracy, 0.2 a mistake and 0.3 a blunder on its
   −1…1 scale, which is 5, 10 and 15 points on ours; the formula is the one in
@@ -530,6 +562,12 @@ its exact rules, so **these are this app's rules**, one per label, applied in th
   analysis the coach's verdicts rest on: the 1M-node search, checked against Lichess's cloud analysis
   when Lichess has the position (D37). That result replaces the quick one, and the bar and the
   arrows follow it.
+- **"Book" is a courtesy, not an excuse (D118).** A move inside a named opening is "book" unless the
+  engine grades it a mistake, a miss or a blunder, or it is checkmate. The list of named openings holds
+  traps and joke gambits: 294 of its 8,192 moves are mistakes or worse (1.f3 e5 2.g4 allows checkmate in
+  one). The well-known gambits (King's, Queen's, Evans, Danish, Smith-Morra, Budapest) keep "book".
+- **What a bad move gave up is said as it was:** "your advantage" only when there was one, else "an
+  equal position", or "it makes a bad position worse" (`whatWent` in `core/facts.ts`).
 - **A label never contradicts what the move costs (D47).** One function (`gradeMove`) decides the class;
   the label on the board, the sentence under it, the fact the coach is given and the verdict beside a
   line are all read from it. A fact never calls a move "good" or "safe" when it loses material:
@@ -547,6 +585,11 @@ its exact rules, so **these are this app's rules**, one per label, applied in th
   remembered and wins over any other.
 - Labels are shown by default at the owner's request (D39); B9's point stands in how the coach
   talks: it gives the consequence, not the badge.
+- **How a label looks** (D127) is the page's alone: `web/src/label-icons.ts` draws each icon as SVG
+  text (a disc, its colour, its mark as shapes, no typeface), used by the board's badge, the move list,
+  the line under the board, the coach's lines and the video. Two sets, a setting
+  (`display.labelIcons`): *raised*, in the style of Chess.com's labels (default), and *flat*, the first
+  design. The last move's squares take the label's colour (`display.labelSquares`, on).
 
 ### 8.3 Best-move arrows (A16)
 
@@ -631,6 +674,7 @@ and highlighted squares.
 | "Label every move" of a loaded game (the `analysis` pool, six positions at a time) | 1M (250k on battery) | 3 |
 | Game analysis, first pass, every ply (setting `review.passNodes`; the quick-check budget on battery) | 400k | 1 |
 | Game analysis, second pass, candidate moments only: the same `check_move` as anything the coach states (D54), at most 12 moves a game | 1M | 3 |
+| Game analysis, third pass, the other moves within 2 points of the line between two labels (B11; not on battery) | 1M | 3 |
 | Content gate V2 | 5M | 3 |
 | Content gate V7 (second opinion) | 20M | 3 |
 
@@ -696,7 +740,7 @@ and highlighted squares.
 
 **Built so far (2026-11-14, D42), ahead of spike S4 at the owner's request**
 
-- `bots/service.ts`: the sidecar's manager (starts on first use or when "Play a bot" is opened,
+- `bots/service.ts`: the sidecar's manager (starts on first use or when the *Play* tab is opened,
   restarts after a crash or a 20 s silence, never trusts a move from Python: `legalOnly` re-checks
   every move with chessops) and `sampleMove` (temperature and top-p over Maia's probabilities).
 - `content/bots.json`: 18 bots, every 100 Elo from 600 to 2000, then 2200, 2400, 2600, each with a
@@ -714,8 +758,29 @@ and highlighted squares.
 - The level-matched suggestion as built: start at 600; two wins in the last three games against a
   bot move the suggestion one step up, three losses in a row one step down. Results are read from
   the `events` log (`bot_game`), which also keeps each game's PGN until the game library exists.
-- **Not built yet:** clocks and time controls (I10), the undo offer (A8), the routine overlay (A9),
-  mini-games (F6), `coach-spar`, `humanShare` for the findable move, and S4's measurements.
+- **Not built then, built since (Phase 7):** clocks and time controls (I10), the undo offer (A8), the
+  routine overlay (A9), mini-games (F6), `coach-spar`, `humanShare` for the findable move, and S4's measurements.
+
+**Play from here (F11, WP 7.10, 2026-12-02)**
+
+A game can begin from any place on the analysis board: `PlayController.start` takes a `GameStart` (the first
+position and the moves from it), kept as the game's own tree, and `GameView.from.ply` says how many of its
+half-moves came before the game. A takeback stops there. Such a game has no clock and stays out of the library,
+the recent games and the bot suggestion. The page sends a node, never a position: `App.gameStartAt` reads it from
+the server's own board and refuses it through `App.blocked` (a hard rule), during a game and during the replay.
+The offer to take back a blunder (A8) goes through the fair-play guard too.
+
+**A game against the coach (F10, WP 7.9, 2026-12-02)**
+
+- It is a bot game with `coached: true` (`PlayController.startCoach`): the moves are the human-like bot's
+  nearest the rating asked for (`play.coachLevel`; `auto` is the owner's level from their games). It can
+  start from a position; then it has no clock and does not go into *My games*.
+- Here the coach does talk and the engine does help, but only through the ladder: `game.help` holds the
+  step (question, nudge, move) and the arrow, and a move or a takeback clears it. Nothing else of the
+  engine is on the page. Help is counted.
+- `App.agentNow()` picks the coach: `coach-play` in such a game, `coach-spar` against a bot. Starting the
+  game starts the coach. The chat (`ask`) goes to the game while one is on the Play tab.
+- "Play me" in the analysis chat: `App.offerCoachGame` answers with buttons (a message's `choices`).
 
 ## 12. Importers, explorer, and the fair-play guard
 
@@ -777,6 +842,8 @@ game is can be tested without a network:
    coach's `show_position` are refused when they are a game in progress: by its address on the
    site, by reaching the position it stands in now, or by ending on a position it has been through.
    A finished game that only shares its opening with a game in progress loads.
+   A PGN that says Result "*" is refused, unless it is nobody's game: a study chapter, or a board saved
+   as PGN, with no player named and no event or site but a study's (`isAnalysis`, D119).
    The same gate holds the engine and the coach back while the owner goes through one of their
    games themselves (feature B7, `review.ownFirst`): one function, two reasons to stay silent.
 5. **On the board** (`App.blocked`): whenever the position being looked at is off limits, however
@@ -803,16 +870,20 @@ SQLite, one file under `data/`. Migrations are numbered SQL files. Main tables:
 | Board | `board_sessions` |
 | Games | `games` (one row per finished game, keyed by the site and the site's id: players, ratings, the owner's side, result, how it ended, speed, time control, opening, the PGN), `ongoing_games` (the owner's games in progress, for the fair-play guard), `sync_state` (where each sync got to: built in migration 3, Phase 5), `game_reviews` (one row per analysed game, with its numbers), `game_plies` (per move: the label, the drop, live or not, White's winning chances), `moments` (the key moments): migration 4, WP 5.3 |
 | Review | `moments` (key mistakes: position, drop, what was lost, skipped step, motifs), `self_reviews` (the owner's own review of a game: the moves they marked, their notes, or that they skipped it: built in WP 5.5), `reviews` (the written report of a game and the owner's note for next time), `takeaways` (one row per game and habit: the journal is a count over it): built in WP 5.7 |
-| Content | `content_items` (the envelope: type, status, source, licence, gate results, with the item itself as its body: built in migration 5, WP 6.1; the owner's note when they accept an item against a gate: migration 12, WP 8.4; types `repertoire` (a line), `opening` (a drill card, one per position, WP 8.8), `trap` (WP 8.9) besides the puzzles and drills), `puzzles`, `lessons`, `lesson_progress` |
+| Content | `content_items` (the envelope: type, status, source, licence, gate results, with the item itself as its body: built in migration 5, WP 6.1; the owner's note when they accept an item against a gate: migration 12, WP 8.4; types `repertoire` (a line), `opening` (a drill card, one per position, WP 8.8), `trap` (WP 8.9) besides the puzzles and drills), `puzzles`, `lessons`, `lesson_progress` (these three not built as tables: a puzzle, a `lesson`, a `lesson_problem` and a `model_game` are `content_items`, and what was finished is in `attempts` and `events`, WP 9.1) |
 | Practice | `attempts` (every answer: solved or shown, hints, misses, time, and whether it was a second go: built in migration 6, WP 6.2), `cards` (FSRS state and due date per item: migration 7, WP 6.5). Motif mastery has no table: it is counted from `attempts` and each puzzle's themes when needed (WP 6.9, TRACKER D67) |
-| Repertoire | `repertoires`, `rep_positions` (keyed by position, so transpositions merge), `rep_replies` (opponent moves with how often they're played), `studies`, `study_chapters` (the last two built in migration 9, WP 8.1: a chapter is its PGN, with its name and side). As built in WP 8.3 (migration 11): `repertoires` holds each repertoire and its latest gate report; its lines are `content_items` of type `repertoire` (one per line, D74). `rep_positions` (migration 13, WP 8.6) holds the words of each position of mine (the move, its why, the opponent's idea). The drills and the games are matched against graphs built from the live lines when needed (`core/opening.ts`, `core/repgames.ts`); the replies with how often they are played come from the explorer's kept answers (`explorer_cache`, migration 10), so `rep_replies` is not needed. Migration 14 (WP 8.12, D91–D93): `repertoires.plan` (how a repertoire was built from the book: its outline and hash, the book rule, the budget, the depth, what the build noted, its chapters) and `repertoires.outline` (one repertoire per outline, built again in place), and `rep_book` (per position of a book repertoire: the masters' games, the owner's level, the replies the rule asked for, my move with its games), so gate V4 checks against the same answers the build used. A line carries its `chapter`, its place in the teaching `order` and its `book` counts (the masters' games per move); a card its `chapters`, `order` and `book`. Migration 15 (WP 8.18, D100): `rep_positions.source`, who wrote a position's words (`facts`, `claude`, `owner`; D13); where a move comes from (`outline`, `book`, `level`, `imported`, `built`) is worked out when the browser is sent, from the stored outline and `rep_book`, not stored |
+| Repertoire | `repertoires`, `rep_positions` (keyed by position, so transpositions merge), `rep_replies` (opponent moves with how often they're played), `studies`, `study_chapters` (the last two built in migration 9, WP 8.1: a chapter is its PGN, with its name and side). As built in WP 8.3 (migration 11): `repertoires` holds each repertoire and its latest gate report; its lines are `content_items` of type `repertoire` (one per line, D74). `opening_lines` (migration 16, WP 8.20) counts how often each line was played through and how often with every move right. `rep_positions` (migration 13, WP 8.6) holds the words of each position of mine (the move, its why, the opponent's idea). The drills and the games are matched against graphs built from the live lines when needed (`core/opening.ts`, `core/repgames.ts`); the replies with how often they are played come from the explorer's kept answers (`explorer_cache`, migration 10), so `rep_replies` is not needed. Migration 14 (WP 8.12, D91–D93): `repertoires.plan` (how a repertoire was built from the book: its outline and hash, the book rule, the budget, the depth, what the build noted, its chapters) and `repertoires.outline` (one repertoire per outline, built again in place), and `rep_book` (per position of a book repertoire: the masters' games, the owner's level, the replies the rule asked for, my move with its games), so gate V4 checks against the same answers the build used. A line carries its `chapter`, its place in the teaching `order` and its `book` counts (the masters' games per move); a card its `chapters`, `order` and `book`. Migration 15 (WP 8.18, D100): `rep_positions.source`, who wrote a position's words (`facts`, `claude`, `owner`; D13); where a move comes from (`outline`, `picked`, `book`, `strong`, `level`, `imported`, `built`) is worked out when the browser is sent, from the stored outline and `rep_book`, not stored. With the second book (D124, WP 8.21) `rep_book` also keeps the strong players' games where they were asked (`strong`) and whether a position's replies were taken from them (`by`), `repertoires.plan.strong` the rating they start at, and a line its `strong` counts (the moves they ground, by index); no migration, all in the JSON already stored |
 | Courses | `courses`, `chapters`, `course_items` |
-| Owner | `profile_snapshots` (the skill profile over time: not built, since the profile and its trend are counted from the analysed games each time, WP 5.8), `sessions` (study sessions and notes) |
+| Owner | `profile_snapshots` (the skill profile over time: not built, since the profile and its trend are counted from the analysed games each time, WP 5.8), `sessions` (study sessions and notes: not built as a table; the session under way is a `sync_state` row and a finished one is an event of the log, WP 11.2) |
 | Coach | `coach_messages` (text, claims, verdict), `coach_runs` (agent, model, turns, usage) |
 | Caches | `engine_cache`, `explorer_cache` |
 
 - The `events` log starts in Phase 3, so progress tracking (G) has history by the time its screens exist.
-- Backup = copy the one file. Export and restore are a Phase 12 feature.
+- **Backup and restore (WP 12.2, D137):** a backup is a clean copy of the one file (`VACUUM INTO`) in `data/backups`, made
+  from Settings → Backup or on its own (`backup.every`, `backup.keep`). A restore is an order (`data/restore.json`) carried out
+  by `applyRestore` at the next start, before the database is opened: the backup is checked, what is there is copied, the games
+  in progress are carried over for the fair-play guard, and only then is the file swapped. Anything wrong on the way leaves the
+  data as it was.
 
 ## 14. Settings registry
 
@@ -831,7 +902,9 @@ defineSetting({
 - Every change is written to `settings` and to `events` (the self-experiment log, G10).
 - Presets (K2) are named bundles of values. Built 2026-11-14 with the quick settings (K7): *Coach and
   engine* (how the app starts: bar, arrow and labels on), *Think first* (the research defaults: all
-  three off), *Lichess-like*, *Quiet coach*. Applying one changes exactly its keys, each logged.
+  three off), *Lichess-like*, *Quiet coach*. Applying one changes exactly its keys, each logged. The last
+  one can be put back (WP 11.6, D136): every key it changed returns to what it was, except those the owner
+  has changed since.
 - A setting may carry `optionLabels` (what each choice is called on the page), `step`, and
   `advanced: true` for technical knobs, which the settings page keeps out of the way until asked.
 - **Making it quick to use (K7):** a *View* menu in the top bar switches what the board shows without
@@ -839,6 +912,25 @@ defineSetting({
   tabs, a *Changed* filter, switches and segmented buttons instead of drop-downs, steppers for
   numbers, and reset per setting, per group, or for everything.
 - **Locked, never settings (D27):** the fair-play guard and the copyright rule.
+
+### 14.1 The day's plan, the session and the trends (Phase 11, D133–D136)
+
+All of it is code over what is already stored; no model takes part.
+
+- **`core/plan.ts`** `dayPlans(input)`: up to three options (*A bit of everything*, *Look back*, *Learn
+  something new*, *Play and look at it*) from what is due, the games not looked at, the weakest habit and
+  idea, the next lesson, the minutes (`study.minutes`) and the share for playing (`study.playShare`). After
+  losses in a row the look back comes first and no option has a game.
+- **`server/today.ts`** `TodayService`: the session (one at a time, kept over a restart, put away the next
+  day), what counts as done for each step (from `attempts` and `events`), the summary, the owner's note.
+  `App.openStep` opens a step on its own tab; the page shows a bar with the step on every tab.
+- **`core/habits.ts`:** a day counts after five answers or one finished piece of work; the streak is weekly by
+  default (`study.streak`, `study.weekDays`); `tiltOf` finds losses in a row within one sitting (no Daily games,
+  no bots; `study.tiltLosses`), said once when they arrive.
+- **`core/progress.ts`:** the four measures of the profile, five games to a point; a rating in a month as a range
+  only (15 games over 14 days at least); each change of a setting beside the ten games before and after it.
+- **The page:** `web/src/Today.tsx`. Its data are two messages, `today` (plans, session, streak, tilt) and
+  `progress` (sent while the tab is open).
 
 ## 15. Security and privacy
 

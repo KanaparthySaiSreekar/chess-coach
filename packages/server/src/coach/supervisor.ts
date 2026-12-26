@@ -4,7 +4,7 @@
 import { randomBytes } from 'node:crypto';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
-import type { CoachStatus } from '@chess-coach/core';
+import type { CoachStatus, SayKind } from '@chess-coach/core';
 import type { Db } from '../db.ts';
 import { composePrompt, loadAgent } from './prompt.ts';
 import { HeadlessCliTransport, type CoachTransport, type TransportEvents } from './transport.ts';
@@ -12,7 +12,7 @@ import { HeadlessCliTransport, type CoachTransport, type TransportEvents } from 
 /** One event for the coach (ARCHITECTURE §5.2), plus what the server tracks while it is answered. */
 export type CoachEvent = {
   seq: number;
-  kind: 'owner_move' | 'owner_reply' | 'owner_question' | 'owner_tries' | 'hint_request' | 'tell_me' | 'why' | 'show_me' | 'resume' | 'review_moment' | 'review_end' | 'drill_miss' | 'drill_ask' | 'drill_done' | 'drill_example' | 'drill_end' | 'spar_start' | 'spar_turn' | 'spar_blunder' | 'spar_ask' | 'spar_end' | 'opening_new' | 'opening_miss' | 'opening_why' | 'opening_question' | 'drill_question' | 'endgame_over' | 'endgame_ask';
+  kind: 'owner_move' | 'owner_reply' | 'owner_question' | 'owner_tries' | 'hint_request' | 'tell_me' | 'why' | 'show_me' | 'resume' | 'review_moment' | 'review_end' | 'drill_miss' | 'drill_ask' | 'drill_done' | 'drill_example' | 'drill_end' | 'spar_start' | 'spar_turn' | 'spar_blunder' | 'spar_ask' | 'spar_end' | 'opening_new' | 'opening_miss' | 'opening_why' | 'opening_question' | 'drill_question' | 'lesson_question' | 'lesson_done' | 'session_hello' | 'session_question' | 'session_done' | 'endgame_over' | 'endgame_ask';
   /** the JSON the coach receives */
   payload: Record<string, unknown>;
   /** must the owner get an answer (scripted if need be)? */
@@ -22,7 +22,7 @@ export type CoachEvent = {
   /** an event about one move the engine has just judged (a try on the coach's board): the facts the scripted fallback says if the coach cannot */
   scriptedFacts?: string[];
   /** an event with words of its own for the scripted fallback (a moment of a game review): said as they are when the coach cannot */
-  scripted?: { kind: 'question' | 'explain' | 'summary'; text: string; claims?: string[]; expect?: 'move' | 'none'; thenShowBest?: boolean };
+  scripted?: { kind: SayKind; text: string; claims?: string[]; expect?: 'move' | 'none'; thenShowBest?: boolean };
 };
 
 export type Turn = {
@@ -218,6 +218,8 @@ export class CoachSupervisor {
   /** Hand an event to the coach. Starts it if the owner wants it on. Newer board moves replace older unsent ones. */
   submit(event: CoachEvent) {
     if (event.kind === 'owner_move') this.queue = this.queue.filter((e) => e.kind !== 'owner_move');
+    // in a game, a word for a turn that has passed is not worth waiting for
+    if (event.kind === 'spar_turn' || event.kind === 'spar_ask' || event.kind === 'spar_blunder') this.queue = this.queue.filter((e) => e.kind !== 'spar_turn' && e.kind !== 'spar_start');
     this.queue.push(event);
     if (!this.transport && this.wanted) this.spawn();
     else this.pump();

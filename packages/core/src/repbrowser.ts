@@ -12,17 +12,26 @@ export type BrowserPosition = {
   mine?: { san: string; uci: string; why?: string; idea?: string; wordsBy?: WordsBy; punish?: boolean; waiting?: boolean; from?: MoveFrom };
   /** the opponent's position: the replies prepared, each to follow, and why each is prepared */
   replies?: { san: string; uci: string; waiting?: boolean; from?: MoveFrom[] }[];
+  /** the chapters whose lines pass through here, from where each starts: their numbers in the repertoire's list */
+  chapters?: number[];
 };
 
-/** Positions by key, from lines that are live or waiting. `waiting` marks a line the owner has not approved yet. */
-export function browserPositions(lines: readonly { body: RepLine; waiting: boolean }[], words: ReadonlyMap<string, { uci: string; why?: string; idea?: string; by?: WordsBy }>): Record<string, BrowserPosition> {
+/**
+ * Positions by key, from lines that are live or waiting. `waiting` marks a line the owner has not approved yet.
+ * `chapters`: for each chapter by name, its number and how many moves in it starts.
+ */
+export function browserPositions(lines: readonly { body: RepLine; waiting: boolean }[], words: ReadonlyMap<string, { uci: string; why?: string; idea?: string; by?: WordsBy }>, chapters?: ReadonlyMap<string, { n: number; ply: number }>): Record<string, BrowserPosition> {
   const out: Record<string, BrowserPosition> = {};
   for (const { body: line, waiting } of lines) {
     const { steps, illegalAt } = lineSteps(line);
     if (illegalAt !== undefined) continue;
+    const ch = line.chapter === undefined ? undefined : chapters?.get(line.chapter);
+    // a line that ends where its chapter starts is in the chapter from its last move
+    const from = ch ? Math.min(ch.ply, steps.at(-1)?.index ?? 0) : 0;
     for (const s of steps) {
       const key = positionKey(s.fenBefore);
       const at = (out[key] ??= {});
+      if (ch && s.index >= from && !at.chapters?.includes(ch.n)) (at.chapters ??= []).push(ch.n);
       if (s.mine) {
         if (at.mine) {
           if (!waiting) at.mine.waiting = undefined; // a live line makes the move live

@@ -2,7 +2,7 @@
 // picture of the board (with its arrows, boxes and badge) and of the line under it.
 //   URL=http://127.0.0.1:5184/ OUT=some/folder node tools/shot-board.mjs "<PGN or FEN>" <name> [keys…]
 // `keys` are pressed after loading, one by one (ArrowLeft, Home, End…), to step to the move wanted.
-// WAIT= how long to let the engine settle before the picture (ms, default 2500).
+// WAIT= how long to let the engine settle before the picture (ms, default 2500); PART= `page` or a CSS selector.
 import { mkdirSync } from 'node:fs';
 import { chromium } from 'playwright';
 
@@ -36,7 +36,10 @@ for (const key of keys) {
   await page.keyboard.press(key);
 }
 await sleep(Number(process.env.WAIT ?? 2500));
-await page.locator('.board-stack').screenshot({ path: `${out}/${name}.png` });
+// PART= what to photograph: a CSS selector, or `page` for the whole window (default the board and the line under it)
+const part = process.env.PART ?? '.board-stack';
+if (part === 'page') await page.screenshot({ path: `${out}/${name}.png` });
+else await page.locator(part).first().screenshot({ path: `${out}/${name}.png` });
 console.log('caption:', (await page.locator('.caption').first().innerText().catch(() => '(none)')).replace(/\s+/g, ' '));
 console.log('saved', `${out}/${name}.png`);
 if (errors.length) console.log('console errors:', errors.slice(0, 5));

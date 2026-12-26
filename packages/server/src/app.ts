@@ -5,6 +5,15 @@ import path from 'node:path';
 import {
   DRAWING_COLORS,
   LABEL_MARK,
+  MEASURES,
+  measureWords,
+  isUndated,
+  localDay,
+  playedHere,
+  type PlanInput,
+  type PlanStep,
+  type PracticeSet,
+  type StreakStyle,
   START_FEN,
   anyToMove,
   buildReport,
@@ -29,6 +38,7 @@ import {
   type ExplorerSource,
   type ExplorerTable,
   type ExplorerView,
+  type TablebaseView,
   type MyGame,
   type MyGamesIndex,
   type ReplySource,
@@ -58,11 +68,17 @@ import {
   guardText,
   importPgn,
   legalMoves,
+  tablebaseCovers,
+  tablebaseTable,
+  withoutClock,
   judgedText,
+  NOT_SURE,
+  loadProblem,
   mainlineEnd,
   mustPosition,
   outcomeOf,
   packetForCoach,
+  opposite,
   parsePosition,
   parseSquare,
   pathTo,
@@ -76,6 +92,12 @@ import {
   guidanceFor,
   solverStart,
   motifMastery,
+  moveOnRules,
+  suggest,
+  isVisionDrill,
+  BAND_NAME,
+  LESSON_BANDS,
+  type Evidence,
   type MotifMastery,
   type MotifStage,
   STEP_HABIT,
@@ -87,14 +109,18 @@ import {
   routineLevel,
   routinePrompt,
   tok,
+  asOpponent,
   validateSay,
   type AppMode,
   type Chip,
   type ClientMsg,
   type CoachMessage,
+  type TimeControl,
   type ConceptLadder,
   type ConceptLadderFile,
+  type BotsView,
   type Color,
+  type NodeId,
   type DemoLine,
   type DemoMove,
   type DrawingColor,
@@ -114,8 +140,8 @@ import {
   type VocabularyLevel,
 } from '@chess-coach/core';
 import { MaiaSidecar, type MoveSource } from './bots/service.ts';
-import { asksForMove, wakeOnMove, type Verbosity } from './coach/director.ts';
-import { loadTemplates, scripted, type ScriptedAsk, type Templates } from './coach/fallback.ts';
+import { asksForMove, asksToPlay, wakeOnMove, type Verbosity } from './coach/director.ts';
+import { loadTemplates, scripted, type Scripted, type ScriptedAsk, type Templates } from './coach/fallback.ts';
 import type { CoachTools, ToolResult } from './coach/mcp.ts';
 import { CoachSupervisor, type CoachEvent, type Turn } from './coach/supervisor.ts';
 import type { TransportEvents } from './coach/transport.ts';
@@ -124,11 +150,12 @@ import { ContentService } from './content.ts';
 import { Db } from './db.ts';
 import { PowerGate, type BatteryPolicy } from './engine/power.ts';
 import { EngineService } from './engine/service.ts';
-import { FactService, type LineResult, type Look } from './facts-service.ts';
+import { FactService, type CheckMoveResult, type LineResult, type Look } from './facts-service.ts';
 import { lichessStudyPgn, realHttp, type Http } from './importers.ts';
 import { FAILURE_TEXT, LichessExplorer, type ExplorerQuery } from './explorer.ts';
 import { RepertoireService, type BookPlan } from './repertoire.ts';
-import { bookRules, levelReplies, mastersBook, otherJob, outlineFiles } from './book.ts';
+import { applyRestore, BackupService } from './backup.ts';
+import { bookRules, levelReplies, mastersBook, otherJob, outlineFiles, strongBook } from './book.ts';
 import { ContentDesk } from './content-desk.ts';
 import { OpeningTrainer, type OpeningEvent } from './opening-drill.ts';
 import { TrapPack } from './traps.ts';
@@ -137,19 +164,23 @@ import { basisChanges, becauseText, storeBasis, storedBasis, type GateBasis } fr
 import { GameLibrary } from './library.ts';
 import { LichessCloud, type CloudSource } from './lichess.ts';
 import { OpeningBook } from './openings.ts';
-import { PlayController, loadMinis, loadRoster, type SparEvent } from './play.ts';
+import { PlayController, loadMinis, loadRoster, type GameStart, type SparEvent } from './play.ts';
 import { PuzzleMaker, candidatesOf } from './puzzle-maker.ts';
 import { PuzzleController, loadPuzzleWords, type DrillEvent, type DrillState, type PuzzleWords } from './puzzles.ts';
 import { SafetyTrainer, safetySlips } from './safety.ts';
 import { ThreatTrainer, threatSlips } from './threat.ts';
 import { ConvertTrainer } from './convert.ts';
 import { SpeedController } from './speed.ts';
+import { LessonPack } from './lesson-pack.ts';
+import { LessonTrainer, type LessonEvent } from './lessons.ts';
+import { VisionService } from './vision.ts';
+import { TodayService } from './today.ts';
 import { StudyService } from './studies.ts';
 import { SystemMonitor } from './system.ts';
 import { NOT_A_THEME, PuzzleDb } from './datasets/puzzle-db.ts';
 import { GameAnalyser, type GameAnalysis } from './review.ts';
 import { BoardSession } from './session.ts';
-import { PRESETS, Settings } from './settings.ts';
+import { PRESETS, SETTINGS, Settings } from './settings.ts';
 import { VoiceService, type VoiceEngines } from './voice.ts';
 
 export type Client = { send: (msg: ServerMsg) => void };
@@ -178,6 +209,8 @@ export type AppOptions = {
   botNoDelay?: boolean;
   /** tests: no pause before the opponent's moves in a puzzle */
   puzzleNoDelay?: boolean;
+  /** tests: no pause before the opponent's moves when a line is practised (D14) */
+  openingReplyMs?: number;
   /** the installed Lichess puzzle database (default: data/datasets/puzzles/puzzles.sqlite) */
   puzzleDbFile?: string;
   /** the owner's Lichess token (from .env), for what needs it: a private study, the explorer */
@@ -210,6 +243,27 @@ type ShowWhat = 'threats' | 'targets' | 'attacks';
 
 /** what the engine and the coach answer while the owner is going through a game themselves (feature B7) */
 const OWN_FIRST = 'You are going through this game yourself first. The engine and the coach join in when you press Done, or Skip.';
+/** The game on the Play tab as the coach sees it. */
+type SparGame = NonNullable<ReturnType<PlayController['sparState']>>;
+
+/** Did the owner name this move in what they typed ("what about Nf3?")? */
+function namesMove(said: string, move: string): boolean {
+  const plain = (x: string) => x.toLowerCase().replace(/[+#!?=x-]/g, '');
+  const m = plain(move);
+  return m.length > 1 && said.split(/[\s,.;:()"']+/).some((w) => plain(w) === m);
+}
+
+/** The engine's verdict on a move in a few words, as the board's label has it: never "good" for a move that costs something or passes a chance over. */
+function moveQuality(r: Extract<CheckMoveResult, { legal: true }>): string {
+  const g = r.grade;
+  if (g.isBest) return 'the strongest move';
+  if (r.class === 'blunder') return 'a serious mistake';
+  if (r.class === 'mistake') return 'a mistake';
+  if (r.class === 'inaccuracy') return 'an inaccuracy: playable, not the best';
+  if (g.missed) return 'playable, but it passes a chance over';
+  return g.playedDelta < 0 ? 'playable' : 'a good move';
+}
+
 const CHIP_LABEL: Record<Chip, string> = { hint: 'Hint', tell_me: 'Just tell me', why: 'Why?', show_me: 'Show me' };
 /** how long the owner stays on a position before the deeper search confirms its reading and label */
 const DEEPEN_AFTER_MS = 450;
@@ -226,20 +280,31 @@ export function engineBotNodes(elo: number): number {
 }
 
 /** The coach for each tab (COACH §5); a game review has its own. */
-const AGENT_FOR: Record<AppMode, string> = { analysis: 'coach-analysis', games: 'coach-analysis', puzzles: 'coach-drill', play: 'coach-spar', openings: 'coach-opening', endgames: 'coach-endgame' };
-const MODEL_FOR: Record<AppMode, string> = { analysis: 'coach.model.analysis', games: 'coach.model.analysis', puzzles: 'coach.model.drill', play: 'coach.model.spar', openings: 'coach.model.opening', endgames: 'coach.model.endgame' };
+const AGENT_FOR: Record<AppMode, string> = { analysis: 'coach-analysis', games: 'coach-analysis', puzzles: 'coach-drill', play: 'coach-spar', openings: 'coach-opening', endgames: 'coach-endgame', lessons: 'coach-lesson', today: 'coach-host' };
+const MODEL_FOR: Record<AppMode, string> = { analysis: 'coach.model.analysis', games: 'coach.model.analysis', puzzles: 'coach.model.drill', play: 'coach.model.spar', openings: 'coach.model.opening', endgames: 'coach.model.endgame', lessons: 'coach.model.lesson', today: 'coach.model.host' };
 /** The tabs whose coach events are numbered by the drill counter (their own board, not the analysis board's) */
-const DRILL_MODES: ReadonlySet<AppMode> = new Set(['puzzles', 'openings', 'endgames']);
+const DRILL_MODES: ReadonlySet<AppMode> = new Set(['puzzles', 'openings', 'endgames', 'lessons', 'today']);
 /** What the owner hears when the endgame coach cannot answer a request for help in time */
 const ENDGAME_ASK_SCRIPT = 'Which squares can their king still go to? Find a move that takes one more away.';
 /** What the owner hears when the drill coach cannot answer about the safety check, the threat or the won game (D105): a step of the routine, no move */
-const DRILL_ASK_SCRIPT: Record<'safety' | 'threat' | 'convert', string> = {
+const DRILL_ASK_SCRIPT: Record<'safety' | 'threat' | 'convert' | 'lesson', string> = {
+  lesson: 'Run the routine on this board: what do they want, and what are your checks, captures and threats? The lesson\'s own words are beside the board.',
   safety: 'After the move, what are their checks, captures and threats? Look at each one before you decide.',
   threat: 'Look at their last move: which of your pieces or squares does it go after now?',
   convert: 'Which of their pieces can still make trouble? Find a move that takes away its best square, without giving anything back.',
 };
 /** What the owner hears when the opening coach cannot answer and the move is theirs to recall, or there is no move of theirs here (D12) */
 const OPENING_ASK_SCRIPT = 'Look at what their last move changed: which of your pieces does it touch, and which squares does it take? Then play the move you think your repertoire has here.';
+
+/** The groups whose settings change how the owner trains or thinks (G10); the rest is looks, accounts and machinery. */
+const TRAINING_GROUPS: ReadonlySet<string> = new Set(['Coach', 'Puzzles', 'Repertoire', 'Play', 'Review', 'Lessons', 'Endgames', 'Study']);
+const TRAINING_KEYS: ReadonlySet<string> = new Set(['display.evalBar', 'display.bestArrows', 'display.moveLabels', 'display.engineLines', 'display.numbers']);
+/** A setting and one of its values in the words of the settings page, for the log of what was tried; null: not about training. */
+function settingInWords(key: string, value: unknown): { label: string; value: string } | null {
+  const def = SETTINGS.find((s) => s.key === key);
+  if (!def || def.advanced || def.type === 'text' || !(TRAINING_GROUPS.has(def.group) || TRAINING_KEYS.has(key)) || key.startsWith('coach.model.')) return null;
+  return { label: def.label, value: typeof value === 'boolean' ? (value ? 'on' : 'off') : (def.optionLabels?.[String(value)] ?? String(value)) };
+}
 
 /** A motif's stage, for the coach (owner_profile). */
 const STAGE_WORDS: Record<MotifStage, string> = { example: 'new, not tried yet', partial: 'still being learnt', full: 'known', mixed: 'mastered' };
@@ -280,6 +345,12 @@ export class App {
   /** endgame training (F2, built early 2026-11-15): content/endgames.json through its gates, played out against the tablebases */
   readonly endgamePack: EndgamePack;
   readonly endgames: EndgameTrainer;
+  /** lessons and model games (F1, F5; WP 9.1, 9.4), and the board-vision drills (I5, F7; WP 9.5) */
+  readonly lessonPack: LessonPack;
+  readonly lessons: LessonTrainer;
+  readonly vision: VisionService;
+  /** the day's plan, the guided session and what is improving (Phase 11) */
+  readonly today: TodayService;
   private deskSent = 0;
   private building = false;
   /** the outlines a repertoire can be built from (content/repertoires/, WP 8.12) */
@@ -299,6 +370,8 @@ export class App {
   /** the owner's games by position, for the explorer's "my games": built when first needed, dropped when the library changes */
   private myGames: MyGamesIndex | null = null;
   private explorerSeq = 0;
+  private tablebaseSeq = 0;
+  private tablebaseOn = false;
   /** the owner's rough rating from their play, for the explorer (worked out again every few minutes: it moves slowly) */
   private level: { at: number; about?: number } | null = null;
   /** puzzles from the owner's own games (WP 6.3) */
@@ -314,6 +387,8 @@ export class App {
   /** the owner's own review of the game on the board, while it is going on (B7): their marks so far, and the engine's findings held back until they finish */
   private own: { gameId: number; marks: number[]; held?: GameAnalysis } | null = null;
   private replay: Replay | null = null;
+  /** the losing run the owner has been told about, by its last game */
+  private tiltTold: number | null = null;
   private readonly botSource: MoveSource;
   /** the check heavy engine jobs make before they start: is the laptop on mains power? */
   readonly power: PowerGate;
@@ -327,8 +402,18 @@ export class App {
   private drillSeq = 0;
   /** and the sparring coach's (WP 7.7) */
   private sparSeq = 0;
+  /** the position of a game against the coach that `sparSeq` stands for (F10) */
+  private sparAt = '';
+  /** the agent the running coach was started as */
+  private agent = '';
+  /** the moves of the owner's the coach may name in a game against it (F10): the answer it was asked for, at this position */
+  private sparAnswer: { fen: string; sans: string[] } | null = null;
+  /** the buttons under "which side do you want?" (F10): each button's words → the game it starts */
+  private readonly playOffers = new Map<string, { color: Color; from?: NodeId } | 'open'>();
   /** the puzzle the latest drill event was about: its messages are shown with it */
   private drillFor: number | null = null;
+  /** the go each drill is at: a new one makes what the coach was still saying about the last one out of date */
+  private goes = new Map<string, string>();
   /** the answers offered to "did you look at their reply?" (WP 5.7): each button's words → the moment and the step it means */
   private readonly tagAsks = new Map<string, { gameId: number; ply: number; step: SkippedStep }>();
   /** the position the owner walks to on the Openings tab (D12): the coach there sees it and answers about it */
@@ -354,6 +439,7 @@ export class App {
   private lastGameStatus = '';
   private log: (msg: string) => void;
   engineInfo: { ok: boolean; bench: number; name: string } | null = null;
+  readonly backups: BackupService;
 
   constructor(opts: AppOptions) {
     this.log = opts.log ?? (() => {});
@@ -361,8 +447,14 @@ export class App {
     // content the app cannot run without: a broken file stops the start, with the reason
     this.templates = loadTemplates(path.join(opts.repoRoot, 'coach', 'templates', 'analysis.json'));
     this.concepts = compileLadder(JSON.parse(readFileSync(opts.ladderFile ?? path.join(opts.repoRoot, 'content', 'concept-ladder.json'), 'utf8')) as ConceptLadderFile);
-    this.db = new Db(opts.dbFile ?? path.join(opts.dataDir, 'chess-coach.sqlite'));
+    const dbFile = opts.dbFile ?? path.join(opts.dataDir, 'chess-coach.sqlite');
+    // a backup the owner asked to restore: the file is swapped here, while nothing has it open (WP 12.2)
+    const restored = dbFile === ':memory:' ? null : applyRestore(dbFile);
+    if (restored) this.log(restored.text);
+    this.db = new Db(dbFile);
     this.settings = new Settings(this.db);
+    this.backups = new BackupService({ db: this.db, dbFile, every: () => this.settings.get<'daily' | 'weekly' | 'off'>('backup.every'), keep: () => this.settings.get<number>('backup.keep'), log: this.log });
+    this.backups.restored = restored;
     this.voice = new VoiceService({ dir: opts.voice?.dir ?? path.join(opts.dataDir, 'voice-models'), engines: opts.voice?.engines, checkFiles: opts.voice?.checkFiles, log: this.log });
     this.warmVoice();
     this.engine = new EngineService({ path: opts.stockfish, syzygyPath: opts.syzygy, quickWorkers: 4, analysisWorkers: 6, expectedBench: opts.expectedBench, cache: this.db.engineCache, log: this.log });
@@ -382,9 +474,9 @@ export class App {
       claudePath: opts.claudePath,
       mcpUrl: opts.mcpUrl,
       // a game review has an agent and a model setting of its own (COACH §5)
-      // on the Puzzles tab the drill coach talks about the puzzle board (WP 6.11); on Play a bot, the sparring coach about the game (WP 7.7)
-      agent: () => (this.replay ? 'coach-review' : this.openingSet() ? 'coach-opening' : AGENT_FOR[this.mode]),
-      model: () => this.settings.get<string>(this.replay ? 'coach.model.review' : this.openingSet() ? 'coach.model.opening' : MODEL_FOR[this.mode]),
+      // on the Puzzles tab the drill coach talks about the puzzle board (WP 6.11); on Play, the sparring coach about the game (WP 7.7)
+      agent: () => (this.agent = this.agentNow()),
+      model: () => this.settings.get<string>(this.replay ? 'coach.model.review' : this.openingSet() ? 'coach.model.opening' : this.inCoachGame() ? 'coach.model.play' : MODEL_FOR[this.mode]),
       idleStopMinutes: () => this.settings.get<number>('coach.idleStopMinutes'),
       turnsPerSession: () => this.settings.get<number>('coach.turnsPerSession'),
       onTurnEnd: (turn, how) => this.onTurnEnd(turn, how),
@@ -422,10 +514,18 @@ export class App {
       },
       // A8: a blunder brings the offer to take it back, with the question about the step it skipped (worked out by code)
       judgeMove: async (fenBefore, san, you) => {
-        const r = await this.facts.checkMove(fenBefore, san, you);
+        // the fair-play guard first: nothing of the engine on a position of a game the owner is still playing
+        const now = this.play.sparState();
+        if (now && this.sparBlocked(now)) return null;
+        // only the verdict is needed, not the move to teach: that would wait for the human-like model, which is busy with the bot's move
+        const r = await this.facts.checkMove(fenBefore, san, you, { teach: false });
         if (!r.legal || r.class !== 'blunder') return { blunder: false, what: '', question: '' };
         const tag = tagMistake({ fenBefore, san, grade: r.grade });
         return { blunder: true, what: tag.what, question: STEP_QUESTION[tag.step] };
+      },
+      readyToJudge: (fen) => {
+        const now = this.play.sparState();
+        if (!now || !this.sparBlocked(now)) this.facts.prepareMove(fen);
       },
       // A9: the routine before the owner's moves, fading with the blunder rate of their analysed games
       routine: () => {
@@ -450,7 +550,6 @@ export class App {
       noDelay: opts.botNoDelay,
     });
     this.analyser = new GameAnalyser(this.engine, this.facts);
-    const dbFile = opts.dbFile ?? path.join(opts.dataDir, 'chess-coach.sqlite');
     this.content = new ContentService({
       db: this.db,
       engine: this.engine,
@@ -479,6 +578,8 @@ export class App {
       human: async (fen) => (await this.maiaGuess(fen))?.table.rows.map((r) => ({ uci: r.uci, p: r.share / 100 })) ?? null,
       // the book (WP 8.12): the masters' games, and the replies at the owner's level that are book too
       book: (fen) => mastersBook(this.explorer)(fen),
+      // the second book (D124): the strong players' games, for an outline that asks for it
+      strong: (fen) => strongBook(this.explorer, () => Number(this.settings.get<string>('repertoire.strongFrom')))(fen),
       level: (fen) => levelReplies(this.explorer, (f) => this.explorerQuery('level', f))(fen),
       openingName: (fens) => this.book.lookup(fens)?.name,
       words: { facts: this.facts, ladder: this.concepts, vocabulary: () => this.settings.get<VocabularyLevel>('coach.vocabulary') },
@@ -514,7 +615,10 @@ export class App {
       db: this.db,
       facts: this.facts,
       storedUnderData: true,
-      onChange: () => this.broadcast({ type: 'safety', view: this.safety.view }),
+      onChange: () => {
+        this.newGo('safety', this.safety.view);
+        this.broadcast({ type: 'safety', view: this.safety.view });
+      },
       schedule: () => ({ reviewCap: this.settings.get<number>('puzzles.reviewCap'), maxDays: this.settings.get<number>('puzzles.maxIntervalDays') }),
       listFirst: () => this.settings.get<boolean>('safety.listFirst'),
       listThreats: () => this.settings.get<boolean>('safety.listThreats'),
@@ -527,7 +631,10 @@ export class App {
       db: this.db,
       facts: this.facts,
       storedUnderData: true,
-      onChange: () => this.broadcast({ type: 'threat', view: this.threat.view }),
+      onChange: () => {
+        this.newGo('threat', this.threat.view);
+        this.broadcast({ type: 'threat', view: this.threat.view });
+      },
       schedule: () => ({ reviewCap: this.settings.get<number>('puzzles.reviewCap'), maxDays: this.settings.get<number>('puzzles.maxIntervalDays') }),
       guard: (fens) => {
         const hit = this.library.guard(fens);
@@ -539,7 +646,10 @@ export class App {
       facts: this.facts,
       engine: this.engine,
       storedUnderData: true,
-      onChange: () => this.broadcast({ type: 'convert', view: this.convert.view }),
+      onChange: () => {
+        this.newGo('convert', this.convert.view, this.convert.go);
+        this.broadcast({ type: 'convert', view: this.convert.view });
+      },
       schedule: () => ({ reviewCap: this.settings.get<number>('puzzles.reviewCap'), maxDays: this.settings.get<number>('puzzles.maxIntervalDays') }),
       guard: (fens) => {
         const hit = this.library.guard(fens);
@@ -596,14 +706,21 @@ export class App {
       // the defence comes from the tablebases: a small search finds it at once
       nodes: () => 300_000,
       schedule: () => ({ reviewCap: this.settings.get<number>('puzzles.reviewCap'), maxDays: this.settings.get<number>('puzzles.maxIntervalDays') }),
-      onChange: () => this.broadcast({ type: 'endgame', view: this.endgames.view }),
+      onChange: () => {
+        this.newGo('endgame', this.endgames.view);
+        this.broadcast({ type: 'endgame', view: this.endgames.view });
+      },
       topics: () => this.endgamePack.read().topics,
       onEvent: (e) => void this.onEndgame(e),
+      warn: () => this.settings.get<boolean>('endgames.warnings'),
     });
     this.openings = new OpeningTrainer({
       db: this.db,
       storedUnderData: true,
-      onChange: () => this.broadcast({ type: 'opening', view: this.openings.view }),
+      onChange: () => {
+        this.newGo('opening', this.openings.view);
+        this.broadcast({ type: 'opening', view: this.openings.view });
+      },
       schedule: () => ({ reviewCap: this.settings.get<number>('puzzles.reviewCap'), maxDays: this.settings.get<number>('puzzles.maxIntervalDays') }),
       guard: (fens) => {
         const hit = this.library.guard(fens);
@@ -615,6 +732,11 @@ export class App {
       },
       whyEvery: () => this.settings.get<number>('openings.whyEvery'),
       newPerDay: () => this.settings.get<number>('openings.newPerDay'),
+      drill: () => this.settings.get<'lines' | 'positions'>('openings.drill'),
+      newMoves: () => this.settings.get<'ask' | 'show'>('openings.newMoves'),
+      replyMs: opts.openingReplyMs ?? 600,
+      // the coach is working on an answer about this position: the line does not move on under it
+      hold: () => this.openingSet() && !!this.coach.currentTurn,
       onEvent: (e) => void this.onOpening(e).catch((err) => this.log(`opening coach: ${(err as Error).message}`)),
       // how often players at the owner's level play each reply: the explorer's kept answers only, no call
       replyShares: (fen) => {
@@ -646,7 +768,10 @@ export class App {
         const hit = this.library.guard(fens);
         return hit ? guardText(hit) : null;
       },
-      onChange: () => this.broadcast({ type: 'puzzle', view: this.puzzles.view }),
+      onChange: () => {
+        this.newGo('puzzle', this.puzzles.view);
+        this.broadcast({ type: 'puzzle', view: this.puzzles.view });
+      },
       content: this.content,
       // opened when first needed, so a database installed while the app runs is found
       puzzleDb: () => (this.puzzleDb ??= PuzzleDb.open(opts.puzzleDbFile ?? path.join(opts.dataDir, 'datasets', 'puzzles', 'puzzles.sqlite'))),
@@ -657,6 +782,91 @@ export class App {
       noDelay: opts.puzzleNoDelay,
       log: this.log,
     });
+    this.lessonPack = new LessonPack({
+      db: this.db,
+      engine: this.engine,
+      facts: this.facts,
+      content: this.content,
+      ladder: this.concepts,
+      vocabulary: () => this.settings.get<VocabularyLevel>('coach.vocabulary'),
+      nodes: () => this.settings.get<number>('content.gateNodes'),
+      autoApprove: () => this.settings.get<boolean>('content.autoApproveLessons'),
+      lessonsFile: path.join(opts.repoRoot, 'content', 'lessons.json'),
+      gamesFile: path.join(opts.repoRoot, 'content', 'model-games.json'),
+      endgameTopics: () => this.endgamePack.read().topics.map((t) => t.id),
+      log: this.log,
+    });
+    this.lessons = new LessonTrainer({
+      db: this.db,
+      content: this.content,
+      puzzleDb: () => (this.puzzleDb ??= PuzzleDb.open(opts.puzzleDbFile ?? path.join(opts.dataDir, 'datasets', 'puzzles', 'puzzles.sqlite'))),
+      // a puzzle player of the lessons' own, so a lesson never disturbs the puzzle on the Puzzles tab
+      player: (hooks) =>
+        new PuzzleController({
+          db: this.db,
+          facts: this.facts,
+          words: this.puzzleWords,
+          maxMisses: () => this.settings.get<number>('coach.ladder.maxMisses'),
+          guard: (fens) => {
+            const hit = this.library.guard(fens);
+            return hit ? guardText(hit) : null;
+          },
+          startLevel: () => this.settings.get<number>('puzzles.startLevel'),
+          schedule: () => ({ newPerDay: this.settings.get<number>('puzzles.newPerDay'), reviewCap: this.settings.get<number>('puzzles.reviewCap'), maxDays: this.settings.get<number>('puzzles.maxIntervalDays'), afterNudge: this.settings.get<'hard' | 'good'>('puzzles.afterNudge') }),
+          guidance: () => ({ fade: this.settings.get<boolean>('puzzles.fadeGuidance'), mixedKnownOnly: this.settings.get<boolean>('puzzles.mixedKnownOnly') }),
+          noDelay: opts.puzzleNoDelay,
+          log: this.log,
+          ...hooks,
+        }),
+      level: () => this.puzzles.level(),
+      curriculum: (lessons, done) => {
+        const e = this.evidence(done);
+        const bands = LESSON_BANDS.map((band) => ({ band, name: BAND_NAME[band], moveOn: moveOnRules(band, e) }));
+        return { bands, suggestion: suggest(lessons, e) };
+      },
+      guard: (fens) => {
+        const hit = this.library.guard(fens);
+        return hit ? guardText(hit) : null;
+      },
+      guess: () => this.settings.get<boolean>('lessons.guessMoves'),
+      onChange: () => {
+        const v = this.lessons.view;
+        // each move of an example is another board: an answer about the last one is out of date
+        this.newGo('lesson', { status: v.status, id: v.go?.id, since: v.go?.since }, v.phase === 'watch' ? (v.at ?? 0) : 0);
+        this.broadcast({ type: 'lesson', view: v });
+      },
+      onEvent: (e) => void this.onLesson(e).catch((err) => this.log(`lesson coach: ${(err as Error).message}`)),
+      log: this.log,
+    });
+    this.vision = new VisionService({
+      db: this.db,
+      puzzleDb: () => (this.puzzleDb ??= PuzzleDb.open(opts.puzzleDbFile ?? path.join(opts.dataDir, 'datasets', 'puzzles', 'puzzles.sqlite'))),
+      level: () => this.puzzles.level(),
+      guard: (fens) => {
+        const hit = this.library.guard(fens);
+        return hit ? guardText(hit) : null;
+      },
+      onChange: () => this.broadcast({ type: 'vision', view: this.vision.view() }),
+    });
+    this.today = new TodayService({
+      db: this.db,
+      minutes: () => this.settings.get<number>('study.minutes'),
+      playShare: () => this.settings.get<number>('study.playShare'),
+      streak: () => ({ style: this.settings.get<StreakStyle>('study.streak'), target: this.settings.get<number>('study.weekDays') }),
+      tilt: () => this.settings.get<number>('study.tiltLosses'),
+      slowNudge: () => this.settings.get<boolean>('study.slowNudge'),
+      waiting: () => this.waiting(),
+      // losses to people: a bot can be played at any hour, and losing to one is practice
+      games: () => this.db.listGames(40).filter((g) => g.you && !playedHere(g) && !isUndated(g.playedAt)).map((g) => ({ id: g.id, playedAt: g.playedAt, outcome: g.outcome, daily: g.timeClass === 'daily', fast: g.timeClass === 'bullet' || g.timeClass === 'blitz' })),
+      profileGames: () => this.library.profileGames(),
+      ratings: () => this.ratings(),
+      settingName: (key, value) => settingInWords(key, value),
+      open: (step) => this.openStep(step),
+      home: () => this.setMode('today'),
+      onChange: () => this.broadcast({ type: 'today', view: this.today.view() }),
+      onEnd: () => this.hostSays('session_done'),
+    });
+    this.db.onEvent = (type) => this.today.touched(type);
     // the speed runs: database puzzles only, and no engine or coach at all (silent by construction)
     this.speed = new SpeedController({
       db: this.db,
@@ -679,10 +889,15 @@ export class App {
     if (onBoard && this.settings.get<boolean>('review.ownFirst') && !this.db.getSelfReview(onBoard.id)) {
       this.own = { gameId: onBoard.id, marks: [] };
       this.review = { gameId: onBoard.id, status: 'skipped', own: { state: 'pending', marks: [], notes: '' }, moments: [] };
+    } else if (onBoard) {
+      // and if the engine has been through it already, what it found is shown again
+      const r = this.db.getReview(onBoard.id);
+      const written = r ? this.makeReport(onBoard.id, r.you) : undefined;
+      if (r) this.review = { gameId: onBoard.id, status: 'done', own: this.ownView(), moments: this.withOwnerSteps(onBoard.id, r.you, r.moments), numbers: r.numbers, chart: r.plies.map((p) => p.whiteWin), report: written?.report, ownerNote: written?.note };
     }
     try {
       const saved = JSON.parse(this.db.loadSession('app') ?? '{}') as { mode?: AppMode };
-      if (saved.mode === 'play' || saved.mode === 'analysis' || saved.mode === 'games' || saved.mode === 'puzzles') this.mode = saved.mode;
+      if (saved.mode === 'play' || saved.mode === 'analysis' || saved.mode === 'games' || saved.mode === 'puzzles' || saved.mode === 'today') this.mode = saved.mode;
     } catch {
       /* start on the analysis board */
     }
@@ -696,6 +911,8 @@ export class App {
         }, 20_000);
         this.revalidateTimer.unref?.();
       }
+      // "not sure" switched off: those moves get a label again, like any other
+      if (key === 'review.notSure' && !this.settings.get<boolean>('review.notSure')) this.session.clearUnsure();
       if (key === 'engine.quickNodes') this.facts.nodes = this.settings.get<number>('engine.quickNodes');
       if (key === 'engine.verdictNodes') this.facts.verdictNodes = this.settings.get<number>('engine.verdictNodes');
       if (key === 'engine.lichessCrossCheck') this.facts.useCloud = this.settings.get<boolean>('engine.lichessCrossCheck');
@@ -734,6 +951,8 @@ export class App {
         void this.refreshInsight();
       }
       if (key.startsWith('explorer.')) void this.sendExplorerView();
+      if (key === 'tablebase.show') void this.sendTablebaseView();
+      if (key.startsWith('study.')) this.sendToday();
     });
   }
 
@@ -756,6 +975,7 @@ export class App {
   /** After a restart: a bot game that was waiting for the bot carries on. */
   resume() {
     this.play.resume();
+    this.backups.start();
     this.library.start(); // the owner's games, and their games in progress: now, then on a timer
   }
 
@@ -765,6 +985,33 @@ export class App {
     await this.revalidateIfChanged();
     await this.checkTraps();
     await this.checkEndgames();
+    await this.checkLessons();
+  }
+
+  /** The lessons and the model games through their gates when they are new or changed (engine work, through the power gate). */
+  async checkLessons() {
+    try {
+      const plan = await this.power.plan(this.settings.get<BatteryPolicy>('engine.onBattery'), 'checking the lessons');
+      if (!plan.run) return;
+      // each one appears on the page as soon as it has passed
+      const r = await this.lessonPack.sync({ onLive: () => this.lessons.refresh() });
+      if (r.checked) this.log(`lessons and model games: ${r.checked} checked (${r.live} live, ${r.quarantined} in quarantine)`);
+      this.lessons.refresh();
+    } catch (e) {
+      if (!this.stopped) this.log(`lessons: ${(e as Error).message}`);
+    }
+  }
+
+  /** What the curriculum may rest a suggestion on (WP 9.6): the analysed games, the motifs as answered, the mates given from random starts. */
+  private evidence(done: ReadonlySet<string>): Evidence {
+    const motifs = new Map(motifMastery(this.db.motifHistory(), NOT_A_THEME).map((m) => [m.motif, m.stage]));
+    const random = this.db.recentEvents('endgame', 200).reverse().map((e) => JSON.parse(e.data) as { random?: string; outcome?: string; hints?: number });
+    return {
+      profile: this.library.profile(),
+      motif: (theme) => motifs.get(theme),
+      mates: (kind) => random.filter((x) => x.random === kind).map((x) => x.outcome === 'done' && !x.hints),
+      done,
+    };
   }
 
   /** The endgame ladder through its gates when it is new or changed (engine work, through the power gate). */
@@ -864,6 +1111,9 @@ export class App {
     this.coach.stop('owner');
     this.play.stop();
     this.puzzles.stop();
+    this.lessons.stop();
+    this.today.dispose();
+    this.backups.dispose();
     this.explorer.stop();
     this.puzzleDb?.close();
     this.library.stop();
@@ -893,15 +1143,38 @@ export class App {
     this.broadcast({ type: 'state', state: this.session.state });
     void this.sendEngineView();
     void this.sendExplorerView();
+    void this.sendTablebaseView();
     void this.refreshInsight();
   }
 
   private broadcastSettings() {
-    this.broadcast({ type: 'settings', settings: this.settings.all(), presets: PRESETS });
+    this.broadcast({ type: 'settings', settings: this.settings.all(), presets: PRESETS, undo: this.settings.undoable() });
+  }
+
+  /** The bots, and what a game against the coach would be (F10). */
+  private bots(): BotsView {
+    const elo = this.play.coachElo(this.coachLevel());
+    return { ...this.play.botsView(), ...(elo === undefined ? {} : { coach: { elo, levels: this.play.coachLevels() } }) };
+  }
+
+  /** How strong the coach plays (F10): the setting, or the level of the owner's own games. */
+  private coachLevel(): number {
+    const set = this.settings.get<string>('play.coachLevel');
+    return set === 'auto' ? (this.library.profile().band?.about ?? 600) : Number(set);
+  }
+
+  /** Is the game on the Play tab one against the coach (F10)? */
+  private inCoachGame(): boolean {
+    return this.mode === 'play' && this.play.game.status !== 'idle' && !!this.play.game.coached;
+  }
+
+  /** Which of the coach's agents belongs to what is on the screen. */
+  private agentNow(): string {
+    return this.replay ? 'coach-review' : this.openingSet() ? 'coach-opening' : this.inCoachGame() ? 'coach-play' : AGENT_FOR[this.mode];
   }
 
   private broadcastBots() {
-    this.broadcast({ type: 'bots', view: this.play.botsView() });
+    this.broadcast({ type: 'bots', view: this.bots() });
   }
 
   private broadcastGame() {
@@ -1032,14 +1305,43 @@ export class App {
     send({ about, state: 'none', note: why });
   }
 
+  /**
+   * The tablebase lookup for the position on the analysis board (I8, WP 9.3): five pieces or fewer. It is
+   * engine output, so it goes through the same gate (a game in progress, the owner's own review first).
+   */
+  private async sendTablebaseView() {
+    const seq = ++this.tablebaseSeq;
+    const s = this.session.state;
+    const fen = s.tree.nodes[s.focus]!.fen;
+    const send = (view: TablebaseView | null) => {
+      // most positions have no table: nothing is sent until there is something to show or to take away
+      if (seq !== this.tablebaseSeq || (!view && !this.tablebaseOn)) return;
+      this.tablebaseOn = !!view;
+      this.broadcast({ type: 'tablebase', view });
+    };
+    if (!this.settings.get<boolean>('tablebase.show') || !tablebaseCovers(fen)) return send(null);
+    const stop = this.blocked();
+    if (stop) return send({ fen, state: 'off', note: stop });
+    send({ fen, state: 'loading' });
+    try {
+      const ask = withoutClock(fen);
+      const moves = legalMoves(mustPosition(ask)).length;
+      const r = await this.engine.analyse({ fen: ask, nodes: 20_000 + 2_000 * moves, multipv: moves });
+      const table = tablebaseTable(ask, r) ?? undefined;
+      send(table ? { fen, state: 'ready', table } : { fen, state: 'none', note: 'The tablebases have no answer for this position.' });
+    } catch {
+      send({ fen, state: 'none', note: 'The engine did not answer.' });
+    }
+  }
+
   private hello(client: Client) {
     client.send({ type: 'app', mode: this.mode });
-    client.send({ type: 'settings', settings: this.settings.all(), presets: PRESETS });
+    client.send({ type: 'settings', settings: this.settings.all(), presets: PRESETS, undo: this.settings.undoable() });
     client.send({ type: 'state', state: this.session.state });
     client.send({ type: 'thread', messages: this.session.thread });
     client.send({ type: 'coach_status', status: this.coach.status });
     client.send({ type: 'game', game: this.play.game });
-    client.send({ type: 'bots', view: this.play.botsView() });
+    client.send({ type: 'bots', view: this.bots() });
     client.send({ type: 'library', view: this.library.view() });
     client.send({ type: 'puzzle', view: this.puzzles.view });
     client.send({ type: 'safety', view: this.safety.view });
@@ -1050,16 +1352,23 @@ export class App {
     client.send({ type: 'repbrowser', view: this.repBrowser() });
     if (this.system.view && this.settings.get<boolean>('display.systemStats')) client.send({ type: 'system', view: this.system.view });
     client.send({ type: 'endgame', view: this.endgames.view });
+    client.send({ type: 'lesson', view: this.lessons.view });
+    client.send({ type: 'vision', view: this.vision.view() });
+    client.send({ type: 'today', view: this.today.view() });
+    if (this.mode === 'today') client.send({ type: 'progress', view: this.today.progress() });
     client.send({ type: 'speed', view: this.speed.view });
     client.send({ type: 'studies', view: this.studies.view() });
     client.send({ type: 'review', view: this.review });
     void this.sendEngineView();
     void this.sendExplorerView();
+    // a page that comes back may still show an old table: it is told either way
+    this.tablebaseOn = true;
+    void this.sendTablebaseView();
     void this.refreshInsight();
   }
 
-  private setMode(mode: AppMode) {
-    if (mode !== 'analysis' && mode !== 'play' && mode !== 'games' && mode !== 'puzzles' && mode !== 'openings' && mode !== 'endgames') return;
+  private setMode(mode: AppMode, o: { puzzleFollows?: boolean } = {}) {
+    if (mode !== 'analysis' && mode !== 'play' && mode !== 'games' && mode !== 'puzzles' && mode !== 'openings' && mode !== 'endgames' && mode !== 'lessons' && mode !== 'today') return;
     if (mode === this.mode) return;
     const was = this.mode;
     this.mode = mode;
@@ -1068,9 +1377,15 @@ export class App {
     this.broadcast({ type: 'app', mode });
     // into or out of the Puzzles tab: the coach that is on becomes the drill coach, or stops being it
     if (this.coach.isOn && !this.replay && AGENT_FOR[was] !== AGENT_FOR[mode]) this.coach.restart();
-    // opening the puzzles puts the next one on its board
-    if (mode === 'puzzles') void this.puzzles.open();
+    // opening the puzzles puts the next one on its board (unless what to practise is chosen right after)
+    if (mode === 'puzzles' && !o.puzzleFollows) void this.puzzles.open();
+    if (mode === 'today') {
+      this.sendToday();
+      this.hostSays('session_hello');
+    }
     if (mode === 'endgames') this.endgames.refresh();
+    // what the owner's games and answers show by now decides what comes next
+    if (mode === 'lessons') this.lessons.refresh();
     // the Openings tab: its cards made again from what is live, and its repertoires to walk
     if (mode === 'openings') {
       this.openings.sync();
@@ -1107,13 +1422,14 @@ export class App {
           { keep: this.settings.get<boolean>('display.keepDrawings') },
         );
       case 'load': {
-        const stop = this.blockedLoad(String(msg.text ?? ''));
+        const text = String(msg.text ?? '');
+        const stop = this.blockedLoad(text) ?? loadProblem(text);
         if (stop) return client.send({ type: 'toast', level: 'error', text: stop });
         this.studies.close();
-        const r = s.load(msg.text);
+        const r = s.load(text);
         if (!r.ok) return client.send({ type: 'toast', level: 'error', text: r.reason });
         this.resetLadder();
-        return client.send({ type: 'toast', level: 'info', text: 'Loaded.' });
+        return client.send({ type: 'toast', level: 'info', text: r.note ? `Loaded. ${r.note}` : 'Loaded.' });
       }
       case 'setup': {
         const stop = this.blockedLoad(String(msg.fen ?? ''));
@@ -1165,8 +1481,24 @@ export class App {
         const r = this.settings.applyPreset(msg.id);
         if (!r.ok) return client.send({ type: 'toast', level: 'error', text: r.reason });
         const name = PRESETS.find((p) => p.id === msg.id)?.name ?? msg.id;
+        this.broadcastSettings(); // what can be put back is known only now
         return client.send({ type: 'toast', level: 'info', text: r.changed.length ? `"${name}" applied (${r.changed.length} ${r.changed.length === 1 ? 'setting' : 'settings'} changed).` : `"${name}" was already in effect.` });
       }
+      case 'preset_undo': {
+        const r = this.settings.undoPreset();
+        this.broadcastSettings();
+        return client.send(r.ok ? { type: 'toast', level: 'info', text: `What "${r.name}" changed is put back (${r.changed.length} ${r.changed.length === 1 ? 'setting' : 'settings'}).` } : { type: 'toast', level: 'error', text: r.reason });
+      }
+      case 'backup': {
+        const b = this.backups;
+        const r = msg.action === 'make' ? b.make() : msg.action === 'look' ? b.open(String(msg.name)) : msg.action === 'restore' ? b.restore(String(msg.name)) : null;
+        if (msg.action === 'cancel') b.cancel();
+        if (r && !r.ok) client.send({ type: 'toast', level: 'error', text: r.reason });
+        else if (msg.action === 'make') client.send({ type: 'toast', level: 'info', text: 'Backup made.' });
+        return client.send({ type: 'backups', view: b.view() });
+      }
+      case 'today':
+        return this.onTodayMessage(client, msg);
       case 'settings_reset': {
         const changed = this.settings.resetAll(msg.group);
         return client.send({ type: 'toast', level: 'info', text: changed.length ? `${changed.length} ${changed.length === 1 ? 'setting' : 'settings'} back to the default.` : 'Everything there is already at its default.' });
@@ -1245,18 +1577,50 @@ export class App {
         if (msg.action === 'move' && typeof msg.from === 'string' && typeof msg.to === 'string') return void e.move(msg.from, msg.to, msg.promotion);
         return;
       }
+      case 'lesson': {
+        const l = this.lessons;
+        if (msg.action === 'open' && typeof msg.id === 'number') {
+          this.vision.close();
+          const r = await l.open(msg.id, msg.again === true);
+          return r.ok ? undefined : client.send({ type: 'toast', level: 'info', text: r.reason });
+        }
+        if (msg.action === 'next') return l.next();
+        if (msg.action === 'back') return l.back();
+        if (msg.action === 'hint') return l.hint();
+        if (msg.action === 'show') return l.answer();
+        if (msg.action === 'close') return l.close();
+        if (msg.action === 'step' && typeof msg.step === 'number') return l.goTo(msg.step);
+        if (msg.action === 'move' && typeof msg.from === 'string' && typeof msg.to === 'string') return l.move(msg.from, msg.to, msg.promotion);
+        return;
+      }
+      case 'vision':
+        if (msg.action === 'start' && isVisionDrill(msg.drill)) {
+          this.lessons.close();
+          return this.vision.start(msg.drill);
+        }
+        if (msg.action === 'done') return this.vision.done(Number(msg.id), Number(msg.right), Number(msg.asked), Number(msg.ms));
+        if (msg.action === 'close') return this.vision.close();
+        return;
       case 'repgame':
         if (msg.action === 'add') return void this.addFromGame(client);
         return;
       case 'opening':
         if (msg.action === 'next') return void this.openings.next();
         if (msg.action === 'close') return this.openings.close();
+        if (msg.action === 'learn_new') return void this.openings.learnNew();
+        if (msg.action === 'again') return this.openings.again();
+        if (msg.action === 'hint') return this.openings.hint();
+        if (msg.action === 'show') return this.openings.showMove();
+        if (msg.action === 'continue') return this.openings.goOn();
         if (msg.action === 'move' && typeof msg.from === 'string' && typeof msg.to === 'string') return this.openings.move(msg.from, msg.to, msg.promotion);
         if (msg.action === 'why') return this.openings.why(String(msg.text ?? ''));
         if (msg.action === 'why_known') return this.openings.whyKnown(msg.known === true);
-        if (msg.action === 'scope') return this.openings.setScope(typeof msg.repertoire === 'number' ? msg.repertoire : null, Array.isArray(msg.chapters) ? msg.chapters.map(String) : undefined);
+        if (msg.action === 'scope') return this.openings.setScope(typeof msg.repertoire === 'number' ? msg.repertoire : null, Array.isArray(msg.chapters) ? msg.chapters.map(String) : undefined, msg.traps === true);
         if (msg.action === 'walk') {
-          this.openingWalk = typeof msg.repertoire === 'number' ? { repertoire: msg.repertoire, moves: Array.isArray(msg.moves) ? msg.moves.map(String).slice(0, 80) : [] } : null;
+          const walked = typeof msg.repertoire === 'number' ? { repertoire: msg.repertoire, moves: Array.isArray(msg.moves) ? msg.moves.map(String).slice(0, 80) : [] } : null;
+          // walked on: an answer about the last position is out of date
+          if (JSON.stringify(walked) !== JSON.stringify(this.openingWalk)) this.drillSeq++;
+          this.openingWalk = walked;
           return;
         }
         return;
@@ -1292,8 +1656,10 @@ export class App {
       case 'library':
         return this.onLibraryMessage(client, msg).catch((e) => client.send({ type: 'toast', level: 'error', text: (e as Error).message }));
       case 'coach':
-        if (msg.action === 'start') this.coach.start();
-        else this.coach.stop('owner');
+        if (msg.action === 'start') {
+          this.coach.start();
+          if (this.mode === 'today') this.hostSays('session_hello');
+        } else this.coach.stop('owner');
         return;
       case 'ask':
         return void this.ownerAsked(msg.text);
@@ -1313,7 +1679,195 @@ export class App {
     // the list of games in progress may have changed what the engine may speak about
     void this.refreshInsight();
     void this.sendEngineView();
+    void this.sendTablebaseView();
     if (this.settings.get<string>('explorer.source') === 'mine') void this.sendExplorerView();
+    this.sendToday();
+    // losses in a row that have just come in (G8): said once, wherever the owner is; the Today tab keeps it
+    const tilt = this.today.view().tilt;
+    if (tilt && this.tiltTold !== tilt.game) {
+      this.tiltTold = tilt.game;
+      if (this.mode !== 'today') this.broadcast({ type: 'toast', level: 'info', text: tilt.text });
+    }
+  }
+
+  // ------------------------------------------------------------ the Today tab (Phase 11)
+
+  /** The day's plan and session to every page; what is improving too when the tab is open. */
+  private sendToday() {
+    this.broadcast({ type: 'today', view: this.today.view() });
+    if (this.mode === 'today') this.broadcast({ type: 'progress', view: this.today.progress() });
+  }
+
+  /** What is waiting for the owner, for the day's plan: due and new items, a game not looked at, what goes wrong most, the next lesson. */
+  private waiting(): Omit<PlanInput, 'minutes' | 'playShare' | 'tilt'> {
+    const db = this.db;
+    const now = new Date();
+    const today = new Date(now.getFullYear(), now.getMonth(), now.getDate()).toISOString();
+    const due = (types?: string[]) => db.dueCards(now.toISOString(), types).length;
+    const left = (perDay: number, used: number, have: number) => Math.max(0, Math.min(perDay - used, have));
+    const profile = this.library.profile();
+    const habit = profile.games >= 3 ? profile.steps[0] : undefined;
+    const weak = this.motifs().find((m) => m.stage === 'partial' && m.attempts >= 3);
+    // the newest game against a person the owner has not gone through; with "my own review first" off, one never opened
+    const ownFirst = this.settings.get<boolean>('review.ownFirst');
+    const opened = ownFirst ? null : new Set(db.recentEvents('open_game', 500).map((e) => (JSON.parse(e.data) as { id?: number }).id));
+    const game = db.listGames(40).find((g) => g.you && !playedHere(g) && (opened ? !opened.has(g.id) : g.reviewed === false));
+    const suggestion = this.lessons.view.suggestion;
+    const lesson = suggestion?.id === undefined ? undefined : this.lessons.view.bands.flatMap((b) => b.lessons).find((l) => l.id === suggestion.id);
+    return {
+      due: { puzzles: Math.min(due(), this.settings.get<number>('puzzles.reviewCap')), openings: due(['opening']), endgames: due(['endgame']) },
+      newPuzzles: left(this.settings.get<number>('puzzles.newPerDay'), db.newPuzzlesSince(today), db.puzzleCounts().fresh),
+      newOpenings: left(this.settings.get<number>('openings.newPerDay'), db.firstAnsweredSince('opening', today), db.neverAnswered('opening')),
+      newEndgames: db.neverAnswered('endgame'),
+      drills: { safety: due(['safety']) + db.neverAnswered('safety'), threat: due(['threat']) + db.neverAnswered('threat') },
+      unreviewed: game ? { id: game.id, title: `against ${game.you === 'white' ? game.black : game.white}${game.outcome ? `, ${{ win: 'won', loss: 'lost', draw: 'drawn' }[game.outcome]}` : ''}`, lost: game.outcome === 'loss' } : undefined,
+      habit: habit ? { step: habit.step, name: habit.name } : undefined,
+      motif: weak ? { theme: weak.motif, name: themeName(weak.motif) } : undefined,
+      lesson: suggestion && lesson ? { id: lesson.id, title: lesson.title, why: suggestion.text } : undefined,
+    };
+  }
+
+  /** The owner's ratings by site and speed, slow games only, those played in the last three months, the most played first. */
+  private ratings(): { name: string; points: { at: string; rating: number }[] }[] {
+    const since = new Date(Date.now() - 90 * 86_400_000).toISOString();
+    return (['lichess', 'chesscom'] as const)
+      .flatMap((site) => (['rapid', 'classical', 'daily'] as const).map((speed) => ({ name: `${site === 'lichess' ? 'Lichess' : 'Chess.com'} ${speed}`, points: this.db.ratingHistory(site, speed) })))
+      .filter((r) => r.points.length > 0 && r.points[r.points.length - 1]!.at >= since)
+      .sort((a, b) => b.points.length - a.points.length)
+      .slice(0, 3);
+  }
+
+  /** Put a step of the session on its tab, through the same handlers the page uses; what went wrong, when it cannot start. */
+  private async openStep(step: PlanStep): Promise<string | null> {
+    let problem: string | null = null;
+    const client: Client = {
+      send: (m) => {
+        if (m.type === 'toast') problem ??= m.text;
+      },
+    };
+    const set = async (kind: PracticeSet) => {
+      this.setMode('puzzles', { puzzleFollows: true });
+      await this.onClientMessage(client, { type: 'puzzle', action: 'set', set: kind });
+    };
+    switch (step.kind) {
+      case 'puzzles':
+        await set({ kind: step.fresh ? 'games' : 'due' });
+        break;
+      case 'theme':
+        await set({ kind: 'theme', theme: step.theme! });
+        break;
+      case 'safety':
+      case 'threat':
+        await set({ kind: step.kind });
+        break;
+      case 'openings': {
+        this.setMode('openings');
+        const r = this.openings.next();
+        if (!r.ok) problem = r.reason;
+        break;
+      }
+      case 'endgames': {
+        this.setMode('endgames');
+        const r = this.endgames.next();
+        if (!r.ok) problem = r.reason;
+        break;
+      }
+      case 'lesson':
+        this.setMode('lessons');
+        // the lesson that is open already is gone on with
+        if (this.lessons.view.id !== step.lesson || this.lessons.view.status === 'idle') await this.onClientMessage(client, { type: 'lesson', action: 'open', id: step.lesson! });
+        break;
+      case 'review':
+        if (this.session.state.game?.id === step.game) this.setMode('analysis');
+        else this.openGame(client, step.game!);
+        break;
+      case 'play':
+        this.setMode('play');
+        break;
+    }
+    return problem;
+  }
+
+  private async onTodayMessage(client: Client, msg: Extract<ClientMsg, { type: 'today' }>) {
+    const t = this.today;
+    const say = (problem: string | null) => (problem ? client.send({ type: 'toast', level: 'info', text: problem }) : undefined);
+    switch (msg.action) {
+      case 'start':
+        return say(await t.start(String(msg.plan)));
+      case 'go':
+        return say(await t.go());
+      case 'next':
+        return say(await t.next(false));
+      case 'skip':
+        return say(await t.next(true));
+      case 'stop':
+        return t.stop();
+      case 'note':
+        return t.note(String(msg.text ?? ''));
+      case 'dismiss':
+        return t.dismiss();
+      case 'tilt_seen':
+        return t.tiltSeen();
+    }
+  }
+
+  /** What the host is told: the plans or the session, last time, and what the numbers say, in words. There is no board here. */
+  private hostBrief(): Record<string, unknown> {
+    const v = this.today.view();
+    const p = this.today.progress();
+    const profile = this.library.profile();
+    return {
+      whatThisIs: 'the Today tab: the plans, the session and the owner\'s progress. There is no chess board here',
+      minutesToday: v.minutes,
+      plans: v.plans.map((x) => ({ name: x.name, suggested: x.suggested, minutes: x.minutes, steps: x.steps.map((st) => `${st.title}. ${st.why}`) })),
+      session: v.session ? { name: v.session.name, status: v.session.status === 'done' ? 'over' : 'under way', minutesSoFar: v.session.minutes, steps: v.session.steps.map((st) => ({ title: st.title, state: { todo: 'to come', now: 'now', done: 'done', skipped: 'left out' }[st.state] })), whatWasDone: v.session.summary ?? null } : null,
+      lastTime: v.last ? { what: v.last.text, ownersNote: v.last.note ?? null } : null,
+      afterLosses: v.tilt?.text ?? null,
+      streak: v.streak?.text ?? null,
+      goesWrongMostOften: profile.games >= 3 && profile.steps[0] ? `${profile.steps[0].name} (${profile.steps[0].count} times in ${profile.games} games)` : null,
+      whatIsImproving: MEASURES.flatMap((m) => {
+        const known = p.series[m.key].filter((x) => x.value !== null);
+        const [first, last] = [known[0], known[known.length - 1]];
+        if (!last) return [];
+        const gone = first === last ? 'nothing before it to compare with' : last.value === first!.value ? 'the same as in the first five games counted' : `${(last.value! < first!.value!) === m.lowerIsBetter ? 'better' : 'worse'} than the ${measureWords(m.key, first!.value!)} of the first five games counted`;
+        return [`${m.label.replace(' in 100 moves', '').replace(' a game', '')}: ${measureWords(m.key, last.value!)}, over the newest five games; ${gone}`];
+      }),
+      ratings: p.ratings.map((r) => `${r.name}: ${r.now}${r.range ? `; in a month probably between ${r.range.low} and ${r.range.high}` : ''}`),
+    };
+  }
+
+  /** The host on the Today tab (COACH §6.8): one line when the owner comes in for the first time that day, and one when a session is over. */
+  private hostSays(event: 'session_hello' | 'session_done') {
+    if (!this.coach.isOn || this.mode !== 'today') return;
+    if (event === 'session_hello') {
+      const greeted = this.db.recentEvents('greeted', 1)[0];
+      if (!this.settings.get<boolean>('study.greet') || this.today.view().session || (greeted && localDay(greeted.at) === localDay(Date.now()))) return;
+      this.db.logEvent('greeted', {});
+    }
+    const seq = ++this.drillSeq;
+    this.drillFor = null;
+    this.coach.submit({ seq, kind: event, payload: { event, seq, mode: 'today', about: this.hostBrief(), owner: { level: this.ownerLevel(), vocabulary: this.settings.get<string>('coach.vocabulary'), sayInPlainWords: this.keptForLater() }, budget: this.budget() }, needsReply: false, canAnswer: true });
+  }
+
+  /** The owner asks the host about the plan or their progress. */
+  private askHost(text: string) {
+    const said = this.session.addMessage({ seq: this.drillSeq, from: 'owner', text, segments: [{ type: 'text', text }], today: true });
+    this.broadcast({ type: 'coach_msg', message: said });
+    if (!this.coach.isOn) return this.systemSay('The coach is off: start it with the button above, then ask again.', { today: true });
+    const seq = ++this.drillSeq;
+    this.drillFor = null;
+    this.db.logEvent('ask', { text, today: true });
+    const v = this.today.view();
+    const step = v.session?.status === 'running' ? v.session.steps[v.session.index] : v.plans[0]?.steps[0];
+    this.coach.submit({
+      seq,
+      kind: 'session_question',
+      payload: { event: 'session_question', seq, mode: 'today', ownerSaid: text, about: this.hostBrief(), owner: { level: this.ownerLevel(), vocabulary: this.settings.get<string>('coach.vocabulary'), sayInPlainWords: this.keptForLater() }, budget: this.budget() },
+      needsReply: true,
+      canAnswer: true,
+      ownerText: text,
+      scripted: { kind: 'general', text: step ? `I could not answer that just now. What comes first today: ${step.title}. ${step.why}` : 'I could not answer that just now. Your plan is on the left.' },
+    });
   }
 
   private async onLibraryMessage(client: Client, msg: Extract<ClientMsg, { type: 'library' }>) {
@@ -1774,6 +2328,7 @@ export class App {
     }
     void this.refreshInsight();
     void this.sendEngineView();
+    void this.sendTablebaseView();
   }
 
   /** Put a finished analysis on the board and the page: labels and readings on the moves, the key moments in the list. */
@@ -1790,7 +2345,15 @@ export class App {
         const gauge = gaugeOf(node.fen, ev?.lines[0], ev?.tbhits);
         if (gauge && (ev || mustPosition(node.fen).isEnd())) node.gauge = gauge;
       }
-      if (ply.judged && node.judged?.sure !== true) node.judged = ply.judged;
+      if (node.judged?.sure === true) continue;
+      // looked at twice, two different answers: no label, and the page says so (B11)
+      if (ply.unsure) {
+        delete node.judged;
+        node.unsure = true;
+      } else if (ply.judged) {
+        node.judged = ply.judged;
+        delete node.unsure;
+      }
     }
     s.touch();
     const written = this.makeReport(gameId, result.you);
@@ -1965,6 +2528,7 @@ export class App {
         nodes: plan.deep ? this.settings.get<number>('review.passNodes') : Math.min(this.settings.get<number>('review.passNodes'), this.facts.nodes),
         max: this.settings.get<number>('review.momentsPerGame'),
         confirm: plan.deep ? 12 : 4,
+        notSure: plan.deep && this.settings.get<boolean>('review.notSure'),
         clocks,
         // fair play: a position this game shares with one the owner is still playing is left alone
         skip: (i, fens) => !!this.library.guard(fens.slice(0, i + 1)),
@@ -2233,7 +2797,25 @@ export class App {
     const say = (text: string, level: 'info' | 'error' = 'error') => client.send({ type: 'toast', level, text });
     switch (msg.action) {
       case 'start': {
-        const r = p.start(msg.bot, msg.color, msg.time ?? null);
+        if (msg.from === undefined) {
+          const r = p.start(msg.bot, msg.color, msg.time ?? null);
+          if (!r.ok) say(r.reason);
+          return;
+        }
+        // played on from the analysis board (F11)
+        const at = this.gameStartAt(msg.from);
+        if (!at.ok) return say(at.reason);
+        const r = p.start(msg.bot, msg.color, null, { from: at.from });
+        if (!r.ok) return say(r.reason);
+        return this.setMode('play');
+      }
+      case 'again': {
+        const from = p.startedFrom();
+        if (!from || p.game.status === 'playing' || !p.game.bot) return say('There is no game to play again.');
+        // the list of games in progress may have changed since
+        const hit = this.library.guard(p.startFens());
+        if (hit) return say(guardText(hit));
+        const r = p.game.coached ? this.startCoachGame(p.game.you, null, from) : p.start(p.game.bot.id, p.game.you, null, { from });
         if (!r.ok) say(r.reason);
         return;
       }
@@ -2242,6 +2824,15 @@ export class App {
         if (!r.ok) say(r.reason);
         return;
       }
+      case 'coach': {
+        const at = msg.from === undefined ? null : this.gameStartAt(msg.from);
+        if (at && !at.ok) return say(at.reason);
+        const r = at ? this.startCoachGame(msg.color, null, at.from) : this.startCoachGame(msg.color, msg.time ?? null);
+        if (!r.ok) say(r.reason);
+        return;
+      }
+      case 'help':
+        return void this.helpInCoachGame(msg.what).catch((e) => this.log(`coach game: ${(e as Error).message}`));
       case 'draw':
         return void p.draw().then((r) => say(r.text, 'info'));
       case 'take_offer':
@@ -2298,7 +2889,7 @@ export class App {
     const key = `${s.state.seq}|${s.focusFen()}|${this.you()}`;
     if (this.deepCache?.key === key) return this.deepCache.packet;
     if (!deep && this.packetCache?.key === key) return this.packetCache.packet;
-    const packet = this.facts.packet({ fen: s.focusFen(), you: this.you(), lastMove: s.lastMove(), opening: s.state.opening, deep });
+    const packet = this.facts.packet({ fen: s.focusFen(), you: this.you(), lastMove: s.lastMove(), opening: s.state.opening, deep, unsure: s.focusNode().unsure });
     const slot = { key, packet };
     if (deep) this.deepCache = slot;
     else this.packetCache = slot;
@@ -2313,6 +2904,19 @@ export class App {
       },
     );
     return packet;
+  }
+
+  /**
+   * The facts for the position showing on the coach's board, when it is not the one the owner's own board is at: what the
+   * owner asks then ("is the knight pinned?") is about what they see. The coach was left to fetch these, and often did not.
+   */
+  private async demoFacts(): Promise<Record<string, unknown>> {
+    const s = this.session.state;
+    if (s.layer !== 'demo' || !s.demo || demoFen(s.demo) === this.session.focusFen()) return {};
+    const { line, ply } = s.demo.cursor;
+    const moves = s.demo.lines.find((l) => l.id === line)?.moves.slice(0, ply).map((m) => m.san) ?? [];
+    const packet = await this.facts.packet({ fen: demoFen(s.demo), you: this.you(), deep: true }).catch(() => null);
+    return packet ? { showingOnYourDemoBoard: { after: moves.join(' ') || 'the start of the line', facts: packetForCoach(packet) } } : {};
   }
 
   /** The facts for the position the owner is looking at: their own board, or the coach's. */
@@ -2343,9 +2947,10 @@ export class App {
     // fair play: nothing from the engine on a position of a game the owner is still playing
     const stop = this.blocked(node);
     if (stop) {
-      const had = !!node.gauge || !!node.judged;
+      const had = !!node.gauge || !!node.judged || !!node.unsure;
       delete node.gauge;
       delete node.judged;
+      delete node.unsure;
       this.broadcast({ type: 'insight', insight: { fen: node.fen, arrows: [], held: stop } });
       if (had) s.touch();
       return;
@@ -2368,10 +2973,12 @@ export class App {
       if (labels && node.parent && node.san) {
         const before = tree.nodes[node.parent]!.fen;
         // a verdict the coach was given on this move decides its label: the two must never disagree
-        const judged = this.facts.knownLabel(before, node.san) ?? (node.judged ? null : await this.facts.judge(before, node.san));
+        // (a move the review was not sure about waits for one: B11)
+        const judged = this.facts.knownLabel(before, node.san) ?? (node.judged || node.unsure ? null : await this.facts.judge(before, node.san));
         if (!alive()) return;
         if (judged && !sameJudged(judged, node.judged)) {
           node.judged = judged;
+          delete node.unsure;
           changed = true;
         }
       }
@@ -2397,7 +3004,12 @@ export class App {
     this.deepened.add(node); // once per position: a search that fails is not tried again and again
     try {
       const look = await this.facts.look(node.fen, { reference: true, arrows: 3 });
-      if (node.parent && node.san && this.settings.get<boolean>('display.moveLabels')) await this.facts.judge(tree.nodes[node.parent]!.fen, node.san, { reference: true });
+      if (node.parent && node.san && this.settings.get<boolean>('display.moveLabels')) {
+        const before = tree.nodes[node.parent]!.fen;
+        // the same search again would only be the second of the two answers: a move the review was not sure
+        // about is settled by Lichess's deeper analysis, when it has the position (B11)
+        if (!node.unsure || (await this.facts.settledByLichess(before))) await this.facts.judge(before, node.san, { reference: true });
+      }
       if (!here()) return;
       this.confirmed.set(node, look);
       if (s.state.focus === node.id) void this.refreshInsight(); // picks up the confirmed reading, arrows and label
@@ -2413,7 +3025,7 @@ export class App {
     const tree = s.state.tree;
     const main = new Set(pathTo(tree, mainlineEnd(tree)).map((n) => n.id));
     const todo = Object.values(tree.nodes)
-      .filter((n) => !n.gauge || (n.san && n.judged?.sure !== true))
+      .filter((n) => !n.gauge || (n.san && n.judged?.sure !== true && !n.unsure))
       // fair play: positions of a game still being played stay unlabelled
       .filter((n) => !this.blocked(n))
       .sort((a, b) => Number(main.has(b.id)) - Number(main.has(a.id)) || a.ply - b.ply);
@@ -2436,7 +3048,7 @@ export class App {
           try {
             const look = await this.facts.look(node.fen, { deep, pool: 'analysis' });
             const parent = node.parent ? tree.nodes[node.parent] : undefined;
-            const judged = parent && node.san ? await this.facts.judge(parent.fen, node.san, { deep, pool: 'analysis' }) : null;
+            const judged = parent && node.san && !node.unsure ? await this.facts.judge(parent.fen, node.san, { deep, pool: 'analysis' }) : null;
             if (tree.nodes[node.id] === node) {
               if (look.gauge) node.gauge = look.gauge;
               if (judged) node.judged = judged;
@@ -2575,7 +3187,8 @@ export class App {
   private boardShows(): string | undefined {
     const tree = this.session.state.tree;
     const node = tree.nodes[this.session.state.focus];
-    if (!node?.san || !node.parent || !node.judged) return undefined;
+    if (!node?.san || !node.parent) return undefined;
+    if (!node.judged) return node.unsure ? `${node.san}: ${NOT_SURE}` : undefined;
     const mover = tree.nodes[node.parent]!.fen.split(' ')[1] === 'b' ? 'black' : 'white';
     return judgedText(node.san, node.judged, mover);
   }
@@ -2782,12 +3395,21 @@ export class App {
       for (const [k, v] of this.tagAsks) if (v.gameId === tag.gameId && v.ply === tag.ply) this.tagAsks.delete(k);
       return this.setOwnerTag(tag.gameId, tag.ply, tag.step, 'asked') ? this.systemSay(`Noted: ${STEP_NAME[tag.step].toLowerCase()}. The report and your journal say so now.`) : this.systemSay('That game is not open any more: open it to say which it was.');
     }
+    // a button under "which side do you want?" (F10)
+    const offer = this.playOffers.get(text);
+    if (offer) return this.takePlayOffer(text, offer);
+    // in a game against the coach, the chat is about that game (F10)
+    if (this.inCoachGame()) return this.chatInCoachGame(text);
     // on the Openings tab the question is about the board there: the walked repertoire, or the card (D12)
     if (this.openingSet()) return this.askOpeningCoach(text);
+    if (this.mode === 'today') return this.askHost(text);
     // on the safety check, the threat or a won game: about that board (D105)
     const od = this.otherDrill();
     if (od) return this.askOtherDrill(od, text);
     this.ownerMessage(text);
+    // "play me": a real game against the coach, on the Play tab (F10). The analysis board's coach plays no moves itself
+    const wantsGame = this.replay ? null : asksToPlay(text);
+    if (wantsGame) return this.offerCoachGame(wantsGame.side);
     const stop = this.blocked();
     if (stop) return this.systemSay(stop);
     const seq = this.session.state.seq;
@@ -2797,6 +3419,7 @@ export class App {
     } catch {
       return this.systemSay('The chess engine is not answering, so I cannot check anything right now.');
     }
+    const shown = await this.demoFacts();
     const wantsMove = asksForMove(text) && this.session.state.layer === 'owner';
     if (wantsMove && this.ladder.seq !== seq) this.resetLadder();
     const askFirst = this.settings.get<boolean>('coach.askFirst');
@@ -2805,7 +3428,7 @@ export class App {
     const ev: CoachEvent = {
       seq,
       kind: 'owner_question',
-      payload: this.payload('owner_question', packet, { ownerSaid: text, ownerAsksForAMove: wantsMove, youMayGiveTheMove: canAnswer }),
+      payload: this.payload('owner_question', packet, { ownerSaid: text, ownerAsksForAMove: wantsMove, youMayGiveTheMove: canAnswer, ...shown }),
       needsReply: true,
       canAnswer,
       ownerText: text,
@@ -2830,29 +3453,202 @@ export class App {
     const next = chip === 'hint' ? (['question', 'nudge', 'arrow', 'answer'] as const)[Math.min(3, this.ladder.level)] : chip === 'why' ? 'explain' : 'answer';
     const canAnswer = chip !== 'hint' || this.ladder.level >= 3 || !this.settings.get<boolean>('coach.askFirst');
     // 'Show me' is a request to see moves played, not to hear about them: the event says which tool that is
+    const shown = await this.demoFacts();
     const extra = chip === 'show_me' ? { giveNow: next, firstCall: 'play_line (the line is the answer: arrows alone are not what was asked for)' } : { giveNow: next };
     const asking = this.replay?.phase === 'asking';
-    const ev: CoachEvent = { seq, kind, payload: this.payload(kind, packet, this.replay ? { ...extra, review: this.replayContext() } : extra), needsReply: true, canAnswer };
+    const ev: CoachEvent = { seq, kind, payload: this.payload(kind, packet, { ...extra, ...shown, ...(this.replay ? { review: this.replayContext() } : {}) }), needsReply: true, canAnswer };
     this.dispatch(ev, packet, chip, false);
     // a chip that gives the answer ends the search for this moment
     if (asking && (chip === 'tell_me' || chip === 'show_me' || (chip === 'hint' && next === 'answer'))) this.closeMoment(chip === 'hint' ? 'hints' : 'told');
   }
 
+  // ------------------------------------------------------------ a game against the coach (F10)
+
+  /** The owner plays the coach: a real game on the Play tab, with the coach beside it. The moves are the human-like bot's of the level. */
+  private startCoachGame(color: 'white' | 'black' | 'random', time: TimeControl | null, from?: GameStart): { ok: true } | { ok: false; reason: string } {
+    const r = this.play.startCoach(color, this.coachLevel(), time, from);
+    if (!r.ok) return r;
+    this.sparAnswer = null;
+    // asking for a game against the coach is asking for the coach
+    this.setMode('play');
+    if (!this.coach.isOn) this.coach.start();
+    else if (this.agent !== this.agentNow()) this.coach.restart();
+    void this.onSpar({ kind: 'start' }).catch((e) => this.log(`coach game: ${(e as Error).message}`));
+    return r;
+  }
+
+  /**
+   * Play from here (F11): a place on the analysis board as the start of a game, with the moves that led
+   * to it. Refused while the engine has to be silent there (fair play, or the owner's own review first),
+   * while a game is being played, and while the coach is asking for a better move in this game.
+   */
+  private gameStartAt(id: NodeId): { ok: true; from: GameStart } | { ok: false; reason: string } {
+    const tree = this.session.state.tree;
+    const node = tree.nodes[id];
+    if (!node) return { ok: false, reason: 'That position is no longer on the board.' };
+    if (this.play.game.status === 'playing') return { ok: false, reason: 'You have a game in progress on the Play tab. Finish it or resign first.' };
+    if (this.replay && this.replay.phase !== 'finished') return { ok: false, reason: 'You are going through this game with the coach. Finish or stop that first.' };
+    const stop = this.blocked(node);
+    if (stop) return { ok: false, reason: stop };
+    return { ok: true, from: { rootFen: tree.rootFen, moves: pathTo(tree, id).slice(1).map((n) => n.uci!) } };
+  }
+
+  /** "Play me" in the analysis chat: the game starts, or the owner says which side (and from where). */
+  private offerCoachGame(side?: Color): void {
+    this.playOffers.clear();
+    if (this.play.game.status === 'playing') {
+      this.playOffers.set('Open my game', 'open');
+      return this.systemSay('You have a game in progress on the Play tab. Finish it or resign, then ask again.', { choices: ['Open my game'] });
+    }
+    const focus = this.session.focusFen();
+    const pos = parsePosition(focus);
+    // a game can go on from the board too, unless it is one the owner is still playing on a site
+    const from = positionKey(focus) !== positionKey(START_FEN) && pos && !pos.isEnd() && !this.blocked() ? this.session.state.focus : undefined;
+    if (side && !from) return this.takePlayOffer(null, { color: side });
+    const sides: Color[] = side ? [side] : ['white', 'black'];
+    for (const color of sides) this.playOffers.set(`I play ${color === 'white' ? 'White' : 'Black'}`, { color });
+    if (from) for (const color of sides) this.playOffers.set(`From this position, I play ${color === 'white' ? 'White' : 'Black'}`, { color, from });
+    this.systemSay(from ? 'Yes, let us play. A new game, or from the position on your board?' : 'Yes, let us play. Which side do you want?', { choices: [...this.playOffers.keys()] });
+  }
+
+  private takePlayOffer(text: string | null, offer: { color: Color; from?: NodeId } | 'open'): void {
+    if (text) this.ownerMessage(text);
+    if (offer === 'open') {
+      this.playOffers.clear();
+      return this.setMode('play');
+    }
+    if (this.play.game.status === 'playing') return this.offerCoachGame(offer.color);
+    this.playOffers.clear();
+    const at = offer.from === undefined ? null : this.gameStartAt(offer.from);
+    if (at && !at.ok) return this.systemSay(at.reason);
+    const r = this.startCoachGame(offer.color, null, at?.from);
+    this.systemSay(r.ok ? 'The game is on the Play tab. Chat with the coach beside the board there.' : r.reason);
+  }
+
+  /** The fair-play guard on the game being played (a hard rule): is it one the owner is still playing on a site? */
+  private sparBlocked(g: SparGame): string | null {
+    const hit = this.library.guard(g.fens);
+    return hit ? guardText(hit) : null;
+  }
+
+  /** The owner's last move as the engine judged it, in the board's words. The stronger move is left out: it may still be there to find. */
+  private async ownersLastMove(g: SparGame): Promise<Record<string, unknown> | undefined> {
+    if (!g.ownerLast) return undefined;
+    const r = await this.facts.checkMove(g.ownerLast.fenBefore, g.ownerLast.san, g.you).catch(() => null);
+    if (!r?.legal) return undefined;
+    return { move: r.san, quality: moveQuality(r), cite: r.factId, facts: r.facts.filter((f) => f.id !== r.bestFactId).map((f) => ({ id: f.id, type: f.type, text: f.text })) };
+  }
+
+  /** Something the owner typed beside a game against the coach. Asking for a move climbs the hint ladder; anything else is answered. */
+  private async chatInCoachGame(text: string) {
+    const g = this.play.sparState();
+    if (!g) return;
+    const said = this.session.addMessage({ seq: this.sparSeq, from: 'owner', text, segments: [{ type: 'text', text }], spar: g.gameNo });
+    this.broadcast({ type: 'coach_msg', message: said });
+    if (g.playing && g.yourTurn && asksForMove(text)) return this.helpInCoachGame('hint', text);
+    return this.askCoachGame(g, 'explain', { ownerText: text });
+  }
+
+  /** Help in a game against the coach: the next step (a question, a nudge, then the move), the move at once, or the reasons for the last moves. */
+  private async helpInCoachGame(what: 'hint' | 'tell' | 'why', ownerText?: string) {
+    const g0 = this.play.sparState();
+    if (!g0?.coached || !g0.playing) return;
+    if (!ownerText) {
+      const text = what === 'hint' ? 'Hint' : what === 'tell' ? 'Just tell me' : 'Why?';
+      const m = this.session.addMessage({ seq: this.sparSeq, from: 'owner', text, segments: [{ type: 'text', text }], spar: g0.gameNo });
+      this.broadcast({ type: 'coach_msg', message: m });
+    }
+    if (what === 'why') return this.askCoachGame(g0, 'explain', { why: true });
+    if (!g0.yourTurn) return this.systemSay('Wait for my move first.', { spar: g0.gameNo });
+    const stop = this.sparBlocked(g0);
+    if (stop) return this.systemSay(stop, { spar: g0.gameNo });
+    const top = this.settings.get<string>('play.coachAnswers') === 'never' ? 2 : 3;
+    const level = Math.min(top, what === 'tell' ? 3 : (g0.help?.level ?? 0) + 1);
+    this.play.noteHelp();
+    this.play.noteLevel(level, g0.help?.arrow);
+    return this.askCoachGame(this.play.sparState()!, level === 1 ? 'question' : level === 2 ? 'nudge' : 'answer', { ownerText });
+  }
+
+  /** The count the coach's answers about this position carry: a new one once the game has moved on. */
+  private sparSeqFor(g: SparGame): number {
+    const at = `${g.gameNo}|${g.moves}|${g.takebacks}`;
+    if (this.sparAt !== at) {
+      this.sparAt = at;
+      this.sparSeq++;
+    }
+    return this.sparSeq;
+  }
+
+  /** The event for the coach that is playing the owner: what to give, with the checked facts. The app's own words stand in when the coach cannot answer. */
+  private async askCoachGame(g: SparGame, give: 'question' | 'nudge' | 'answer' | 'explain', o: { ownerText?: string; why?: boolean }) {
+    const tag = { spar: g.gameNo };
+    // a finished game is gone through in the review, after the owner's own look at it (D56)
+    if (!g.playing) return this.systemSay('The game is over. Press "Review this game with the coach" and we go through it together.', tag);
+    const stop = this.sparBlocked(g);
+    if (stop) return this.systemSay(stop, tag);
+    // questions about the same position wait for each other; a move makes them old
+    const seq = this.sparSeqFor(g);
+    let packet: FactPacket;
+    let mine: Record<string, unknown> | undefined;
+    try {
+      [packet, mine] = await Promise.all([this.gamePacket(g), give === 'explain' ? this.ownersLastMove(g) : undefined]);
+    } catch {
+      return this.systemSay('The chess engine is not answering, so I cannot check anything right now.', tag);
+    }
+    if (seq !== this.sparSeq) return;
+    let script: Scripted = give === 'explain' ? scripted(o.why ? 'why' : 'question', packet, 0, this.templates) : scripted(give === 'answer' ? 'tell_me' : 'hint', packet, give === 'question' ? 0 : 1, this.templates);
+    if (o.why && mine) script = { kind: 'explain', text: String((mine.facts as { text: string }[])[0]?.text ?? ''), claims: [String(mine.cite)] };
+    const givesMove = script.claims.some((id) => ['best_move', 'mate_in'].includes(this.facts.fact(id)?.type ?? ''));
+    if (give === 'answer') {
+      // the engine's move is drawn by the app; the coach may now name it
+      const arrow = script.shapes?.find((x) => x.to);
+      const pos = mustPosition(g.fen);
+      if (arrow?.to) {
+        this.sparAnswer = { fen: g.fen, sans: legalMoves(pos).filter((m) => m.uci.startsWith(`${arrow.from}${arrow.to}`)).map((m) => m.san) };
+        this.play.noteLevel(3, [arrow.from, arrow.to]);
+      }
+    } else if (givesMove || script.kind === 'answer' || !script.text) {
+      // the app's words never give the move away before the ladder does
+      script = { kind: 'question', text: g.prompt ?? routinePrompt(g.ownerMoveNo, this.library.profile().steps[0]?.step), claims: [] };
+    }
+    this.db.logEvent('ask', { game: 'coach', give, ...(o.ownerText ? { text: o.ownerText } : {}) });
+    const event: CoachEvent = {
+      seq,
+      kind: 'spar_ask',
+      payload: this.sparPayload('spar_ask', seq, this.play.sparState() ?? g, packet, {
+        giveNow: give,
+        ...(o.ownerText ? { ownerSaid: o.ownerText } : {}),
+        ...(o.why ? { ownerAsks: 'why your last move, and whether their own last move was good' } : {}),
+        ...(mine ? { ownersLastMove: mine } : {}),
+        ...(give === 'answer' && this.sparAnswer ? { theMove: this.sparAnswer.sans[0], drawn: 'the app has drawn it on the board' } : {}),
+      }),
+      needsReply: true,
+      canAnswer: give === 'answer',
+      ownerText: o.ownerText,
+      scripted: { kind: script.kind, text: script.text, claims: script.claims },
+    };
+    // with the coach off, the checked facts answer by themselves
+    if (!this.coach.isOn) return this.speakEventScript(event);
+    this.coach.submit(event);
+  }
+
   // ------------------------------------------------------------ the sparring coach (WP 7.7)
 
   /** The game as the sparring coach is told about it: what it may say is in it. */
-  private gameForCoach(g: NonNullable<ReturnType<PlayController['sparState']>>): Record<string, unknown> {
+  private gameForCoach(g: SparGame): Record<string, unknown> {
     return {
+      ...(g.coached ? { youAreTheOpponent: true, youPlay: opposite(g.you), helpGivenOnThisMove: (['none', 'a question', 'a nudge', 'the move'] as const)[g.help?.level ?? 0] } : {}),
       against: g.bot,
       ownerPlays: g.you,
       playing: g.playing,
       ownersTurn: g.yourTurn,
       ownersMoveNumber: g.ownerMoveNo,
-      // during a game the owner's moves are theirs alone
-      youMayNameTheOwnersMoves: false,
-      theirLastMove: g.lastMove?.san ?? null,
+      // during a game the owner's moves are theirs alone; against the coach, until the answer is asked for
+      youMayNameTheOwnersMoves: g.coached && this.sparAnswer?.fen === g.fen ? this.sparAnswer.sans : false,
+      [g.coached ? 'yourLastMove' : 'theirLastMove']: g.lastMove?.san ?? null,
       routineQuestionNow: g.prompt ?? null,
       miniGame: g.mini ? `${g.mini.name}: ${g.mini.goal}` : null,
+      ...(g.from ? { playedOnFromAPosition: 'this game began from a position already on the board: the moves before it are not part of it' } : {}),
       takebacks: g.takebacks,
       helpsAsked: g.helps,
       result: g.result?.text ?? null,
@@ -2882,11 +3678,11 @@ export class App {
   }
 
   /** The facts of the game's position, with their last move judged. */
-  private gamePacket(g: NonNullable<ReturnType<PlayController['sparState']>>): Promise<FactPacket> {
+  private gamePacket(g: SparGame): Promise<FactPacket> {
     return this.facts.packet({ fen: g.fen, you: g.you, deep: true, lastMove: g.lastMove ? { san: g.lastMove.san, by: 'opponent', fenBefore: g.lastMove.fenBefore } : undefined });
   }
 
-  private sparPayload(kind: CoachEvent['kind'], seq: number, g: NonNullable<ReturnType<PlayController['sparState']>>, packet: FactPacket | null, extra: Record<string, unknown>): Record<string, unknown> {
+  private sparPayload(kind: CoachEvent['kind'], seq: number, g: SparGame, packet: FactPacket | null, extra: Record<string, unknown>): Record<string, unknown> {
     return {
       event: kind,
       seq,
@@ -2907,20 +3703,29 @@ export class App {
    */
   private async onSpar(e: SparEvent) {
     if (!this.coach.isOn || this.mode !== 'play') return;
-    const verbosity = this.settings.get<string>('coach.verbosity.spar');
-    if (verbosity === 'silent') return;
     const g = this.play.sparState();
     if (!g) return;
+    // a game against a bot after one against the coach, or the other way round: each has its own agent
+    if (e.kind === 'start' && this.agent !== this.agentNow()) this.coach.restart();
+    const verbosity = this.settings.get<string>(g.coached ? 'play.coachTalks' : 'coach.verbosity.spar');
+    // the coach that is playing greets the owner even when it only speaks when asked
+    if (verbosity === 'silent' && !(g.coached && e.kind === 'start')) return;
     if (e.kind === 'turn' && verbosity !== 'every_move' && !g.prompt) return;
-    const seq = ++this.sparSeq;
+    // the blunder has its own event, and the first move belongs to the greeting
+    if (e.kind === 'turn' && g.coached && (g.offer || g.ownerMoveNo === 1)) return;
+    if (this.sparBlocked(g)) return;
+    const seq = g.coached && e.kind !== 'end' ? this.sparSeqFor(g) : ++this.sparSeq;
     const top = this.library.profile().steps[0];
     if (e.kind === 'start') {
       const focus = top ? { habit: top.name, askBeforeEachMove: routinePrompt(1, top.step) } : { habit: null, askBeforeEachMove: routinePrompt(1) };
       return this.coach.submit({ seq, kind: 'spar_start', payload: this.sparPayload('spar_start', seq, g, null, { focus }), needsReply: false, canAnswer: false });
     }
     if (e.kind === 'end') return this.coach.submit({ seq, kind: 'spar_end', payload: this.sparPayload('spar_end', seq, g, null, {}), needsReply: false, canAnswer: true });
-    const packet = await this.gamePacket(g);
+    const [packet, mine] = await Promise.all([this.gamePacket(g), g.coached && e.kind === 'turn' ? this.ownersLastMove(g) : undefined]);
     if (seq !== this.sparSeq) return;
+    // a serious mistake brings the offer to take it back, and the coach's question with it: one question, not two
+    if (e.kind === 'turn' && mine?.quality === 'a serious mistake' && (this.play.sparState()?.offer || this.settings.get<boolean>('play.undoOffer'))) return;
+    if (e.kind === 'turn' && mine) return this.coach.submit({ seq, kind: 'spar_turn', payload: this.sparPayload('spar_turn', seq, g, packet, { ownersLastMove: mine, routineQuestion: g.prompt ?? routinePrompt(g.ownerMoveNo, top?.step) }), needsReply: false, canAnswer: false });
     if (e.kind === 'blunder') return this.coach.submit({ seq, kind: 'spar_blunder', payload: this.sparPayload('spar_blunder', seq, g, packet, { theMoveDid: e.what, askAbout: e.question }), needsReply: false, canAnswer: false });
     return this.coach.submit({ seq, kind: 'spar_turn', payload: this.sparPayload('spar_turn', seq, g, packet, { routineQuestion: g.prompt ?? routinePrompt(g.ownerMoveNo, top?.step) }), needsReply: false, canAnswer: false });
   }
@@ -2930,6 +3735,8 @@ export class App {
     const g0 = this.play.sparState();
     if (!g0?.playing || !g0.yourTurn) return;
     if (!this.coach.isOn) return client.send({ type: 'toast', level: 'info', text: 'The coach is off. Start it from the coach panel on the analysis board.' });
+    const stop = this.sparBlocked(g0);
+    if (stop) return client.send({ type: 'toast', level: 'info', text: stop });
     this.play.noteHelp();
     const g = this.play.sparState()!;
     const seq = ++this.sparSeq;
@@ -2988,6 +3795,19 @@ export class App {
     if (d.set.kind === 'mixed') return false;
     if (d.set.kind === 'theme') return true;
     return !d.stage || guidanceFor(d.stage.stage).nameIt;
+  }
+
+  /**
+   * A drill's view changed. When it is a new go (another position, the same one again, the next move of a
+   * practised line), an answer of the coach about the last one is out of date: it is dropped, and not
+   * shown beside a position it is not about.
+   */
+  private newGo(kind: string, v: { status: string; id?: number; since?: number; run?: { since: number } }, n = 0) {
+    if (v.status === 'idle' || v.id === undefined) return;
+    const go = `${v.run?.since ?? ''} ${v.id} ${v.since} ${n}`;
+    if (this.goes.get(kind) === go) return;
+    this.goes.set(kind, go);
+    this.drillSeq++;
   }
 
   /** The facts of the puzzle board, with their last move judged. */
@@ -3061,44 +3881,9 @@ export class App {
     for (const r of this.db.repertoires()) {
       const items = this.db.repertoireItems<RepLine>(r.id);
       const shown = items.filter((x) => x.status !== 'quarantined' && x.status !== 'draft');
-      const positions = browserPositions(
-        shown.map((x) => ({ body: x.body, waiting: x.status !== 'live' })),
-        this.db.repTexts(r.id),
-      ) as RepBrowserView['repertoires'][number]['positions'];
-      const report = this.db.repertoire(r.id)?.report as { coverage?: Coverage[] } | undefined;
-      for (const c of report?.coverage ?? []) {
-        const at = positions[positionKey(c.fen)];
-        if (at && !c.ok) at.gap = { covered: c.covered, missing: c.missing, source: c.source };
-      }
-      for (const [key, at] of Object.entries(positions)) {
-        if (!at.replies?.length) continue;
-        const fen = `${key} 0 1`;
-        const kept = this.explorer.cached(this.explorerQuery('level', fen));
-        const t = kept ? readExplorer(fen, kept) : null;
-        if (t?.games) at.shares = Object.fromEntries(t.rows.map((row) => [row.uci, row.share]));
-      }
-      // built from the book: how many of the masters' games played each move (the grounding, shown with the move),
-      // and why each reply is prepared (the book, the owner's level, the outline)
       const stored = this.db.repertoire(r.id);
       const plan = stored?.plan as BookPlan | null | undefined;
       const outline = plan?.kind === 'book' ? outlineFiles(this.outlinesDir).find((o) => o.id === plan.outline.id)?.outline : undefined;
-      if (plan?.kind === 'book') {
-        for (const [key, p] of this.db.repBook<BuildPosition>(r.id)) {
-          const at = positions[key];
-          if (!at) continue;
-          if (p.book) at.book = Object.fromEntries(p.book.moves.map((m) => [m.uci, m.games]));
-          for (const reply of at.replies ?? []) {
-            const why = p.required?.find((q) => q.uci === reply.uci)?.why;
-            if (why?.length) reply.from = [...why];
-          }
-        }
-      }
-      // where each move of mine comes from (D13): the outline's, the masters' past it, or a repertoire with no book behind it
-      const builtBy: MoveFrom = plan?.kind === 'book' ? 'book' : stored?.source.startsWith('generated:') ? 'built' : 'imported';
-      for (const [key, at] of Object.entries(positions)) {
-        if (at.mine) at.mine.from = outline?.mine.get(key)?.uci === at.mine.uci ? 'outline' : at.mine.from === 'game' ? 'game' : builtBy;
-        if (builtBy !== 'book') for (const reply of at.replies ?? []) if (!reply.from?.includes('game')) reply.from = [builtBy];
-      }
       // its chapters, in teaching order: each starts where the outline's chapter does, or where its lines part
       const byChapter = new Map<string, { lines: RepLine[]; live: number; waiting: number; order: number }>();
       for (const x of shown) {
@@ -3118,10 +3903,54 @@ export class App {
           const ply = where ? where.ply : commonMoves(c.lines);
           return { name, moves: first.moves.slice(0, Math.max(1, ply)), lines: c.lines.length, live: c.live, waiting: c.waiting, added: where?.auto || undefined };
         });
+      const positions = browserPositions(
+        shown.map((x) => ({ body: x.body, waiting: x.status !== 'live' })),
+        this.db.repTexts(r.id),
+        new Map(chapters.map((c, n) => [c.name, { n, ply: c.moves.length }])),
+      ) as RepBrowserView['repertoires'][number]['positions'];
+      const report = stored?.report as { coverage?: Coverage[] } | undefined;
+      for (const c of report?.coverage ?? []) {
+        const at = positions[positionKey(c.fen)];
+        if (at && !c.ok) at.gap = { covered: c.covered, missing: c.missing, source: c.source };
+      }
+      for (const [key, at] of Object.entries(positions)) {
+        if (!at.replies?.length) continue;
+        const fen = `${key} 0 1`;
+        const kept = this.explorer.cached(this.explorerQuery('level', fen));
+        const t = kept ? readExplorer(fen, kept) : null;
+        if (t?.games) at.shares = Object.fromEntries(t.rows.map((row) => [row.uci, row.share]));
+      }
+      // built from the book: how many of the masters' games played each move (the grounding, shown with the move),
+      // and why each reply is prepared (the book, the owner's level, the outline)
+      // a move of the outline: on a chapter's own moves, or only on a picked line (D125)
+      const outlined = (key: string, uci: string): MoveFrom => (outline && !outline.fromChapters.has(`${key} ${uci}`) ? 'picked' : 'outline');
+      const strongMine = new Set<string>();
+      if (plan?.kind === 'book') {
+        for (const [key, p] of this.db.repBook<BuildPosition>(r.id)) {
+          const at = positions[key];
+          if (!at) continue;
+          if (p.book) at.book = Object.fromEntries(p.book.moves.map((m) => [m.uci, m.games]));
+          // the second book (D124): the strong players' games, for the moves the masters hardly played
+          const strong = p.strong?.moves.filter((m) => (at.book?.[m.uci] ?? 0) < plan.minGames && m.games >= plan.minGames);
+          if (strong?.length) at.strong = Object.fromEntries(strong.map((m) => [m.uci, m.games]));
+          if (p.mine?.strong !== undefined) strongMine.add(key);
+          for (const reply of at.replies ?? []) {
+            const why = p.required?.find((q) => q.uci === reply.uci)?.why;
+            if (why?.length) reply.from = why.map((w) => (w === 'outline' ? outlined(key, reply.uci) : w));
+          }
+        }
+      }
+      // where each move of mine comes from (D13): the outline's (a chapter's or a picked line's), the masters' past it
+      // (or the strong players' where the masters hardly played), or a repertoire with no book behind it
+      const builtBy: MoveFrom = plan?.kind === 'book' ? 'book' : stored?.source.startsWith('generated:') ? 'built' : 'imported';
+      for (const [key, at] of Object.entries(positions)) {
+        if (at.mine) at.mine.from = outline?.mine.get(key)?.uci === at.mine.uci ? outlined(key, at.mine.uci) : at.mine.from === 'game' ? 'game' : builtBy === 'book' && strongMine.has(key) ? 'strong' : builtBy;
+        if (builtBy !== 'book') for (const reply of at.replies ?? []) if (!reply.from?.includes('game')) reply.from = [builtBy];
+      }
       repertoires.push({
         chapters: chapters.length ? chapters : undefined,
-        book: plan?.kind === 'book' ? { minGames: plan.minGames } : undefined,
-        origin: { kind: builtBy, outline: outline ? { by: outline.listBy ?? 'owner' } : undefined },
+        book: plan?.kind === 'book' ? { minGames: plan.minGames, ...(plan.strong ? { strong: { from: plan.strong.from } } : {}) } : undefined,
+        origin: { kind: builtBy, outline: outline ? { by: outline.listBy ?? 'owner', ...(outline.linesBy && outline.chapters.some((c) => c.lines.length) ? { linesBy: outline.linesBy } : {}) } : undefined },
         id: r.id,
         name: r.name,
         colour: r.colour,
@@ -3153,6 +3982,8 @@ export class App {
     last?: { san: string; baseFen: string };
     mine?: { san: string; why?: string; idea?: string; punish?: boolean };
     replies: string[];
+    /** the positions that led here, this one last (for the fair-play guard) */
+    fens: string[];
   } | null {
     if (this.mode !== 'openings' || !this.openingWalk) return null;
     const rep = this.db.repertoire(this.openingWalk.repertoire);
@@ -3175,6 +4006,7 @@ export class App {
       last: sans.length ? { san: sans.at(-1)!, baseFen: r.fens.at(-2)! } : undefined,
       mine: at?.mine ? { san: at.mine.san, why: at.mine.why, idea: at.mine.idea, punish: at.mine.punish } : undefined,
       replies: (at?.replies ?? []).map((x) => x.san),
+      fens: r.fens,
     };
   }
 
@@ -3183,7 +4015,51 @@ export class App {
    * open item, D105): its board, the owner's side, whether it is still open (then nothing that gives it
    * away may be said), and what the drill coach is told about it.
    */
-  private otherDrill(): { kind: 'safety' | 'threat' | 'convert'; id: number; fen: string; you: Color; open: boolean; noVerdict: boolean; hidden?: string[]; also?: string[]; brief: Record<string, unknown> } | null {
+  private otherDrill(): {
+    kind: 'safety' | 'threat' | 'convert' | 'lesson';
+    id: number;
+    fen: string;
+    you: Color;
+    open: boolean;
+    noVerdict: boolean;
+    hidden?: string[];
+    /** ideas whose names would give it away (a lesson's mixed set) */
+    hiddenIdeas?: string[];
+    also?: string[];
+    /** the move that led to the board: it may be named */
+    last?: { san: string; baseFen: string };
+    brief: Record<string, unknown>;
+  } | null {
+    if (this.mode === 'lessons') {
+      const l = this.lessons.coachState();
+      if (!l) return null;
+      return {
+        kind: 'lesson',
+        id: l.id,
+        fen: l.fen,
+        you: l.you,
+        open: l.solving,
+        noVerdict: false,
+        hidden: l.hidden,
+        hiddenIdeas: l.hiddenIdeas,
+        last: l.lastMove,
+        also: l.lastMove ? [l.lastMove.baseFen] : [],
+        brief: {
+          drill: l.what === 'game' ? 'a model game, a move at a time' : 'a lesson',
+          title: l.title,
+          whatItTeaches: l.about,
+          step: l.step,
+          now: l.solving ? 'the owner is looking for a move: it is theirs to find' : l.phase === 'watch' ? 'the owner is watching: every move is shown, you may name any of them' : l.phase === 'finished' ? 'finished' : 'the problem is over: its answer is out',
+          // words that passed the gates: the lesson's own, or the puzzle player's
+          theLessonSays: l.words ?? null,
+          theTask: l.task ?? null,
+          whatThePageSaid: l.solving ? null : (l.feedback ?? null),
+          hintsTaken: l.hints,
+          misses: l.misses,
+          ideaIsHidden: l.hiddenIdeas.length > 0 || undefined,
+        },
+      };
+    }
     if (this.mode !== 'puzzles') return null;
     const k = this.puzzles.view.set?.kind;
     if (k === 'safety') {
@@ -3256,21 +4132,26 @@ export class App {
   private async askOtherDrill(od: NonNullable<ReturnType<App['otherDrill']>>, text: string) {
     const said = this.session.addMessage({ seq: this.drillSeq, from: 'owner', text, segments: [{ type: 'text', text }], drill: od.id });
     this.broadcast({ type: 'coach_msg', message: said });
+    // fair play (H10): the position may be one a game of the owner's stands in right now
+    const hit = this.library.guard([od.fen]);
+    if (hit) return this.systemSay(guardText(hit), { drill: od.id });
     if (!this.coach.isOn) return this.systemSay('The coach is off: start it with the button above, then ask again.', { drill: od.id });
+    // help while a move is being looked for is a rung of the hint ladder, like the coach's help on a puzzle
+    if (od.kind === 'lesson' && od.open) this.lessons.noteHelp();
     const seq = ++this.drillSeq;
     this.drillFor = od.id;
     let packet: FactPacket;
     try {
-      packet = await this.facts.packet({ fen: od.fen, you: od.you, deep: true });
+      packet = await this.otherPacket(od);
     } catch {
       return this.systemSay('The chess engine is not answering, so I cannot check anything right now.', { drill: od.id });
     }
     if (seq !== this.drillSeq) return;
     this.db.logEvent('ask', { text, drill: od.kind, open: od.open });
     const payload = {
-      event: 'drill_question',
+      event: od.kind === 'lesson' ? 'lesson_question' : 'drill_question',
       seq,
-      mode: 'puzzles',
+      mode: this.mode,
       drill: od.kind,
       ownerSaid: text,
       ownerAsksForAMove: asksForMove(text),
@@ -3280,7 +4161,31 @@ export class App {
       budget: this.budget(),
       facts: packetForCoach(packet),
     };
-    this.coach.submit({ seq, kind: 'drill_question', payload, needsReply: true, canAnswer: !od.open, ownerText: text, scripted: { kind: 'question', text: DRILL_ASK_SCRIPT[od.kind] } });
+    this.coach.submit({ seq, kind: od.kind === 'lesson' ? 'lesson_question' : 'drill_question', payload, needsReply: true, canAnswer: !od.open, ownerText: text, scripted: { kind: 'question', text: DRILL_ASK_SCRIPT[od.kind] } });
+  }
+
+  /** The facts of that board, with the move that led to it judged. */
+  private otherPacket(od: NonNullable<ReturnType<App['otherDrill']>>): Promise<FactPacket> {
+    return this.facts.packet({ fen: od.fen, you: od.you, deep: true, lastMove: od.last ? { san: od.last.san, by: this.moverOf(od.last.baseFen, od.you), fenBefore: od.last.baseFen } : undefined });
+  }
+
+  /** The end of a lesson or a model game: one takeaway from the lesson coach, when it is on (COACH §6.6). */
+  private async onLesson(e: LessonEvent) {
+    if (!this.coach.isOn || this.mode !== 'lessons' || this.replay) return;
+    const seq = ++this.drillSeq;
+    this.drillFor = this.lessons.view.go?.id ?? null;
+    const payload = {
+      event: 'lesson_done',
+      seq,
+      mode: 'lessons',
+      what: e.what === 'game' ? 'a model game' : 'a lesson',
+      title: e.title,
+      whatItTaught: e.about,
+      problems: e.total ? { solvedAlone: e.alone, outOf: e.total } : null,
+      owner: { level: this.ownerLevel(), vocabulary: this.settings.get<string>('coach.vocabulary'), sayInPlainWords: this.keptForLater() },
+      budget: this.budget(),
+    };
+    this.coach.submit({ seq, kind: 'lesson_done', payload, needsReply: false, canAnswer: true });
   }
 
   /** Who played the move from this position: the owner or their opponent. */
@@ -3313,7 +4218,7 @@ export class App {
   }
 
   /** The opening card on the drill board, with what the coach's words are checked against: its position, the owner's side, and the position after the move once it is out. */
-  private openingNow(): { card: OpeningCard; fen: string; after?: string; asking: boolean; last?: { san: string; baseFen: string } } | null {
+  private openingNow(): { card: OpeningCard; fen: string; after?: string; asking: boolean; last?: { san: string; baseFen: string }; fens: string[] } | null {
     // walking the repertoire, no card is in play
     if (!this.openingSet() || (this.mode === 'openings' && this.openingWalk)) return null;
     const card = this.openings.current();
@@ -3321,7 +4226,7 @@ export class App {
     if (!card || v.status === 'idle') return null;
     const r = playLine(card.startFen, card.line);
     const last = r.ok && card.line.length ? { san: card.line.at(-1)!, baseFen: r.fens.at(-2)! } : undefined;
-    return { card, fen: card.fen, after: v.after, asking: v.status === 'ask', last };
+    return { card, fen: card.fen, after: v.after, asking: v.status === 'ask', last, fens: r.ok ? r.fens : [card.fen] };
   }
 
   /** The card for the coach: how the position was reached, the move (hidden while the owner is recalling it), its written words, the replies prepared. */
@@ -3331,7 +4236,7 @@ export class App {
       repertoire: v.repertoire,
       reachedBy: lineText(o.card.startFen, o.card.line),
       ownerPlays: o.card.colour,
-      status: { learn: 'a new card: the move is shown, the owner plays it', ask: 'the owner is recalling the move', wrong: 'the owner played another move; the repertoire move is shown', why: 'the owner played the move; asked why', right: 'done' }[v.status as 'learn'] ?? v.status,
+      status: { learn: 'a new card: the move is shown, the owner plays it', ask: 'the owner is recalling the move', wrong: 'the owner played another move; the repertoire move is shown', why: 'the owner played the move; asked why', right: 'done', reply: 'the owner played the move; the opponent answers', memory: 'the line has been shown; it comes again from memory', done: 'the line is over' }[v.status as 'learn'] ?? v.status,
       theRepertoireMove: o.asking ? '(hidden: the owner is recalling it; do not name it)' : o.card.move.san,
       theWrittenWhy: o.asking ? null : (o.card.why ?? null),
       theOpponentsIdea: o.card.idea ?? null,
@@ -3455,6 +4360,9 @@ export class App {
     const said = this.session.addMessage({ seq: this.drillSeq, from: 'owner', text, segments: [{ type: 'text', text }], ...tags });
     this.broadcast({ type: 'coach_msg', message: said });
     if (!walk && !card) return this.systemSay('Walk to a position of your repertoire, or start a card, and ask about it there.', tags);
+    // fair play (H10): the position may be one a game of the owner's stands in right now
+    const hit = this.library.guard(walk ? walk.fens : card!.fens);
+    if (hit) return this.systemSay(guardText(hit), tags);
     if (!this.coach.isOn) return this.systemSay('The coach is off: start it with the button above, then ask again.', tags);
     const seq = ++this.drillSeq;
     if (card) this.drillFor = this.openings.view.id ?? null;
@@ -3633,7 +4541,7 @@ export class App {
     // the coach did not manage to answer: the scripted fallback does, from the same facts
     this.log(`coach turn ended (${how}) without a message; the scripted fallback answers`);
     turn.fallbackSpoke = true;
-    if (turn.event.kind === 'owner_question' || turn.event.kind === 'opening_question' || turn.event.kind === 'drill_question') this.systemSay(how === 'done' ? 'The coach did not get an answer out. Here is what the board says for certain:' : 'The coach was interrupted. Here is what the board says for certain:', turn.event.kind === 'opening_question' ? this.openingTags() : turn.event.kind === 'drill_question' && this.drillFor !== null ? { drill: this.drillFor } : {});
+    if (turn.event.kind === 'owner_question' || turn.event.kind === 'opening_question' || turn.event.kind === 'drill_question' || turn.event.kind === 'lesson_question') this.systemSay(how === 'done' ? 'The coach did not get an answer out. Here is what the board says for certain:' : 'The coach was interrupted. Here is what the board says for certain:', turn.event.kind === 'opening_question' ? this.openingTags() : turn.event.kind === 'drill_question' && this.drillFor !== null ? { drill: this.drillFor } : {});
     if (turn.event.scripted) return this.speakEventScript(turn.event);
     if (turn.event.scriptedFacts) return this.speakFacts(turn.event.scriptedFacts);
     // the analysis board's own scripted answers are about the analysis board
@@ -3659,7 +4567,7 @@ export class App {
   private speakEventScript(ev: CoachEvent) {
     const sc = ev.scripted!;
     this.deliver({ kind: sc.kind, text: sc.text, claims: sc.claims ?? [], expect: sc.expect, source: 'scripted', fen: DRILL_MODES.has(this.mode) || this.mode === 'play' ? this.boardFen() : this.session.focusFen() });
-    this.advanceLadder(sc.kind, sc.expect, false);
+    if (this.mode !== 'play' && this.mode !== 'today') this.advanceLadder(sc.kind, sc.expect, false);
     const seq = this.session.state.seq;
     if (sc.thenShowBest) {
       void this.focusPacket(true)
@@ -3675,8 +4583,45 @@ export class App {
     this.deliver({ kind: 'explain', text: facts.map((f) => f.text).join(' '), claims: facts.map((f) => f.id), source: 'scripted', fen: this.boardFen() });
   }
 
+  /**
+   * The board the coach's tools work on when the owner is on a tab with a board of its own (null: the
+   * analysis board, or a game, which have their own rules): whose side, and whether anything may be said
+   * about it (the fair-play guard asks about *this* board, not about what the analysis board holds).
+   * `problem`: nothing is on it. `shut`: the owner is still working on it, so no move on it is judged.
+   */
+  private tabBoard(): { fen: string; you: Color; stop: string | null; shut?: string } | { problem: string } | null {
+    const guard = (fens: string[]) => {
+      const hit = this.library.guard(fens);
+      return hit ? guardText(hit) : null;
+    };
+    if (this.mode === 'today') return { problem: 'there is no board on the Today tab: talk about the plan and the progress in the event' };
+    if (this.mode === 'endgames') {
+      const eg = this.endgames.coachState();
+      if (!eg) return { problem: 'no ending is being played' };
+      const fen = eg.playing ? eg.fen : (eg.slip?.fenBefore ?? eg.lastMove?.baseFen ?? eg.fen);
+      return { fen, you: eg.you, stop: guard([fen]) };
+    }
+    if (this.openingSet()) {
+      const w = this.walkNow();
+      if (w) return { fen: w.fen, you: w.you, stop: guard(w.fens) };
+      const o = this.openingNow();
+      if (!o) return { problem: 'no opening card is on the board' };
+      return { fen: o.fen, you: o.card.colour, stop: guard(o.fens) };
+    }
+    if (this.mode === 'lessons' && !this.otherDrill()) return { problem: 'no lesson is on the board' };
+    if (this.mode === 'puzzles' || this.mode === 'lessons') {
+      const od = this.otherDrill();
+      if (od) return { fen: od.fen, you: od.you, stop: guard([od.fen]), shut: od.open ? 'The owner is still working on this: no move is judged until it is over. Help with a question or a nudge that names no move.' : undefined };
+      const d = this.puzzles.drillState();
+      if (!d) return { problem: 'no puzzle is on the board' };
+      return { fen: d.fen, you: d.you, stop: guard([d.fen]) };
+    }
+    return null;
+  }
+
   /** The position on the board the coach is speaking beside: the tab's own board when it has one, else the analysis board. */
   private boardFen(): string {
+    if (this.mode === 'today') return START_FEN; // no board there: nothing about a position can pass
     const endgame = this.mode === 'endgames' ? this.endgames.coachState() : null;
     if (endgame) return endgame.fen;
     const opening = this.openingNow();
@@ -3693,7 +4638,7 @@ export class App {
   }
 
   /** A line from the app itself; `tags` shows it beside the board it is about (a card, the walked repertoire). */
-  private systemSay(text: string, tags: { walk?: boolean; drill?: number } = {}) {
+  private systemSay(text: string, tags: { walk?: boolean; drill?: number; spar?: number; choices?: string[]; today?: boolean } = {}) {
     const m = this.session.addMessage({ seq: this.session.state.seq, from: 'system', text, segments: [{ type: 'text', text }], ...tags });
     this.broadcast({ type: 'coach_msg', message: m });
   }
@@ -3726,17 +4671,21 @@ export class App {
     const rm = this.replay && this.replay.phase !== 'finished' ? this.replay.moments[this.replay.index] : undefined;
     const momentFact = rm?.factId && this.facts.fact(rm.factId) ? rm.factId : undefined;
     const claims = m.source === 'coach' && rm && momentFact && !m.claims.includes(momentFact) && m.text.includes(rm.san.replace(/[+#]/g, '')) ? [...m.claims, momentFact] : m.claims;
+    // the coach that is playing the owner says "my" and "I", never "their" and "they", of its own side (F10)
+    if (spar?.coached && m.source === 'coach') m = { ...m, text: asOpponent(m.text) };
     const verdict = validateSay(
       { kind: m.kind, text: m.text, claims },
       {
         fen: m.fen,
         // while a demo is showing, the owner still has their own board (and the demo's start) in mind
-        alsoFens: endgame ? (endgame.slip ? [endgame.slip.fenBefore] : endgame.lastMove ? [endgame.lastMove.baseFen] : []) : opening ? (opening.after ? [opening.after] : []) : walk ? (walk.last ? [walk.last.baseFen] : []) : od ? (od.also ?? []) : drill ? [drill.solverFen] : spar ? (spar.lastMove ? [spar.lastMove.fenBefore] : []) : this.session.state.layer === 'demo' && this.session.state.demo ? [this.session.focusFen(), this.session.state.demo.baseFen] : [],
+        alsoFens: endgame ? (endgame.slip ? [endgame.slip.fenBefore] : endgame.lastMove ? [endgame.lastMove.baseFen] : []) : opening ? (opening.after ? [opening.after] : []) : walk ? (walk.last ? [walk.last.baseFen] : []) : od ? (od.also ?? []) : drill ? [drill.solverFen] : spar ? [...(spar.lastMove ? [spar.lastMove.fenBefore] : []), ...(spar.coached && spar.ownerLast ? [spar.ownerLast.fenBefore] : [])] : this.mode === 'today' ? [] : this.session.state.layer === 'demo' && this.session.state.demo ? [this.session.focusFen(), this.session.state.demo.baseFen] : [],
         you: endgame ? endgame.you : opening ? opening.card.colour : walk ? walk.you : od ? od.you : drill ? drill.you : spar ? spar.you : this.you(),
+        // the coach that is playing the owner says "my knight" of its own (F10)
+        my: spar?.coached ? opposite(spar.you) : undefined,
         fact: this.facts.fact,
         budgetSentences: m.source === 'scripted' ? 12 : explainish ? b.explain : b.short,
         // the walk shows every move: nothing there is the owner's to find
-        canAnswer: endgame ? !endgame.playing : opening ? !opening.asking : walk ? true : od ? !od.open : drill ? !drill.solving : spar ? !spar.playing : m.turn ? m.turn.event.canAnswer || this.ladder.level > 0 : true,
+        canAnswer: endgame ? !endgame.playing : opening ? !opening.asking : walk ? true : od ? !od.open : drill ? !drill.solving : spar ? !spar.playing || (spar.coached && this.sparAnswer?.fen === spar.fen) : m.turn ? m.turn.event.canAnswer || this.ladder.level > 0 : true,
         numbersOn: this.settings.get<boolean>('display.numbers'),
         vocabulary: this.settings.get<VocabularyLevel>('coach.vocabulary'),
         ladder: this.concepts,
@@ -3746,8 +4695,10 @@ export class App {
           if (endgame) return endgame.lastMove;
           if (opening) return opening.last;
           if (walk) return walk.last;
+          if (od?.last) return od.last;
           if (drill) return drill.lastMove ? { san: drill.lastMove.san, baseFen: drill.lastMove.fenBefore } : undefined;
           if (spar) return spar.lastMove ? { san: spar.lastMove.san, baseFen: spar.lastMove.fenBefore } : undefined;
+          if (this.mode === 'today') return undefined;
           const node = this.session.focusNode();
           const parent = node.parent ? this.session.state.tree.nodes[node.parent] : undefined;
           return this.session.state.layer === 'owner' && node.san && parent ? { san: node.san, baseFen: parent.fen } : undefined;
@@ -3800,14 +4751,23 @@ export class App {
       const plain = (san: string) => san.replace(/[+#!?]/g, '');
       const toFind = new Set((od.hidden ?? (pos ? legalMoves(pos).map((x) => x.san) : [])).map(plain));
       if (verdict.tokens.some((t) => t.kind === 'move' && toFind.has(plain(t.san))) || m.kind === 'answer') problems = [...problems, { rule: 'R7', message: 'The owner is still working this out: do not name a move on the board they are looking for, and do not give the answer. Ask a question about the routine, or give a nudge that names no move.' }];
+      const named = (od.hiddenIdeas ?? []).flatMap((t) => [themeName(t), t]).find((n) => n.length > 2 && new RegExp(`\\b${n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`, 'i').test(m.text));
+      if (named) problems = [...problems, { rule: 'R7', message: `The idea is hidden until the owner has answered. Do not name it ("${named}") or hint at it.` }];
       if (od.noVerdict && /\b(un)?safe\b|\bloses?\b|\bblunder|\bmistake|\bhang(s|ing)?\b/i.test(m.text)) problems = [...problems, { rule: 'R7', message: 'The owner has not ruled yet: do not say whether a move is safe or what it loses. Ask about their checks, captures and threats instead.' }];
     }
     // a game in progress (COACH §6.4): the coach never suggests a move the owner could play, and never gives the answer
+    // against the coach (F10) it may, once the owner has come to the answer, and it may name a move the owner asked about
+    const answered = !!spar?.coached && this.sparAnswer?.fen === spar.fen;
     if (spar?.playing && m.source === 'coach') {
       const pos = parsePosition(spar.fen);
       const plain = (san: string) => san.replace(/[+#!?]/g, '');
       const mine = new Set(pos && pos.turn === spar.you ? legalMoves(pos).map((x) => plain(x.san)) : []);
-      if (verdict.tokens.some((t) => t.kind === 'move' && mine.has(plain(t.san))) || m.kind === 'answer') problems = [...problems, { rule: 'R7', message: 'During a game the owner chooses their own moves: do not name or suggest a move they could play, and do not give an answer. Ask about the routine instead (their threat, checks and captures, the blunder check).' }];
+      if (spar.coached) {
+        for (const san of mine) if (namesMove(m.turn?.event.ownerText ?? '', san)) mine.delete(san);
+        if (spar.ownerLast) mine.delete(plain(spar.ownerLast.san));
+        if (answered) for (const san of this.sparAnswer!.sans) mine.delete(plain(san));
+      }
+      if (answered ? verdict.tokens.some((t) => t.kind === 'move' && mine.has(plain(t.san))) : verdict.tokens.some((t) => t.kind === 'move' && mine.has(plain(t.san))) || m.kind === 'answer') problems = [...problems, { rule: 'R7', message: 'During a game the owner chooses their own moves: do not name or suggest a move they could play, and do not give an answer. Ask about the routine instead (their threat, checks and captures, the blunder check).' }];
     }
     const ok = problems.length === 0;
     this.db.saveCoachMessage({ runId: this.coach.currentRun, seq: this.session.state.seq, source: m.source, kind: m.kind, text: m.text, claims, ok, problems });
@@ -3818,6 +4778,7 @@ export class App {
     const message = this.session.addMessage({
       checked,
       walk: walk ? true : undefined,
+      today: this.mode === 'today' ? true : undefined,
       drill: drill ? drill.id : !walk && DRILL_MODES.has(this.mode) && this.drillFor !== null ? this.drillFor : undefined,
       spar: spar ? spar.gameNo : undefined,
       seq: drill || DRILL_MODES.has(this.mode) ? this.drillSeq : spar ? this.sparSeq : this.session.state.seq,
@@ -3885,9 +4846,11 @@ export class App {
         if (!eg) return { seq: this.drillSeq, mode: 'endgames', go: null, note: 'No ending is being played. Say nothing.' };
         return { seq: this.drillSeq, mode: 'endgames', fen: eg.fen, ownerPlays: eg.you, go: this.endgameForCoach(eg) };
       }
-      if (this.mode === 'puzzles') {
+      if (this.mode === 'today') return { seq: this.drillSeq, mode: 'today', about: this.hostBrief() };
+      if (this.mode === 'lessons' && !this.otherDrill()) return { seq: this.drillSeq, mode: 'lessons', about: null, note: 'No lesson is on the board. Say nothing about a position.' };
+      if (this.mode === 'puzzles' || this.mode === 'lessons') {
         const od = this.otherDrill();
-        if (od) return { seq: this.drillSeq, mode: 'puzzles', fen: od.fen, ownerPlays: od.you, drill: od.kind, about: od.brief, youMayGiveTheAnswer: !od.open };
+        if (od) return { seq: this.drillSeq, mode: this.mode, fen: od.fen, ownerPlays: od.you, drill: od.kind, about: od.brief, youMayGiveTheAnswer: !od.open };
         const d = this.puzzles.drillState();
         if (!d) return { seq: this.drillSeq, mode: 'puzzles', puzzle: null, note: 'No puzzle is on the board. Say nothing.' };
         const pos = mustPosition(d.fen);
@@ -3922,9 +4885,14 @@ export class App {
     },
 
     get_facts: async ({ target }) => {
-      const stop = this.blocked();
+      const playing = this.mode === 'play' ? this.play.sparState() : null;
+      const board = this.tabBoard();
+      if (board && 'problem' in board) return { ok: false, problems: [board.problem] };
+      const stop = playing ? this.sparBlocked(playing) : board ? board.stop : this.blocked();
       if (stop) return { ok: false, problems: [stop] };
       if (target === 'demo') {
+        // the demo board is the analysis board's: from a tab with a board of its own it is not looked at
+        if (DRILL_MODES.has(this.mode) || this.mode === 'play') return { ok: false, problems: ['There is no demo board on this tab: ask for the facts without a target.'] };
         const demo = this.session.state.demo;
         if (!demo || this.session.state.layer !== 'demo') return { ok: false, problems: ['nothing is on your demo board'] };
         const p = await this.facts.packet({ fen: demoFen(demo), you: this.you(), deep: true });
@@ -3942,13 +4910,14 @@ export class App {
         if (!o) return { ok: false, problems: ['no opening card is on the board'] };
         return { ok: true, facts: packetForCoach(await this.facts.packet({ fen: o.fen, you: o.card.colour, deep: true, lastMove: o.last ? { san: o.last.san, by: 'opponent', fenBefore: o.last.baseFen } : undefined })) };
       }
-      if (this.mode === 'puzzles') {
+      if (this.mode === 'puzzles' || this.mode === 'lessons') {
         const od = this.otherDrill();
-        if (od) return { ok: true, facts: packetForCoach(await this.facts.packet({ fen: od.fen, you: od.you, deep: true })) };
+        if (od) return { ok: true, facts: packetForCoach(await this.otherPacket(od)) };
         const d = this.puzzles.drillState();
         if (!d) return { ok: false, problems: ['no puzzle is on the board'] };
         return { ok: true, facts: packetForCoach(await this.drillPacket(d)) };
       }
+      if (this.mode === 'today') return { ok: false, problems: ['there is no board on the Today tab: everything to talk about is in the event'] };
       if (this.mode === 'play') {
         const g = this.play.sparState();
         if (!g) return { ok: false, problems: ['no game is being played'] };
@@ -3991,37 +4960,36 @@ export class App {
     },
 
     check_move: async ({ move, from }) => {
-      const stop = this.blocked();
+      const game = this.inCoachGame() ? this.play.sparState() : null;
+      // a tab with a board of its own: the move is judged there, and what the analysis board holds does not matter
+      const board = this.tabBoard();
+      if (board && 'problem' in board) return { ok: false, problems: [board.problem] };
+      const stop = game ? this.sparBlocked(game) : board ? board.stop : this.blocked();
       if (stop) return { ok: false, problems: [stop] };
-      if (this.mode === 'play') return { ok: false, problems: ['During a game against a bot no move is judged out loud: the owner thinks for themselves. Talk about the routine with say.'] };
+      if (board?.shut) return { ok: false, problems: [board.shut] };
+      // in a game against the coach, a move the owner asks about themselves can be checked (F10); nothing else is judged during a game
+      if (this.mode === 'play' && !(game?.playing && namesMove(this.coach.currentTurn?.event.ownerText ?? '', move))) return { ok: false, problems: [game ? 'Only a move the owner named in their question can be checked during the game. Talk about the position with say.' : 'During a game against a bot no move is judged out loud: the owner thinks for themselves. Talk about the routine with say.'] };
       const drill = this.mode === 'puzzles' ? this.puzzles.drillState() : null;
-      // on the Puzzles tab a move is judged on the puzzle board; while the owner is solving, a move of the solution is not to be judged out loud
-      if (drill?.solving && drill.solution.some((s, i) => i % 2 === 0 && s.replace(/[+#]/g, '') === move.replace(/[+#]/g, ''))) return { ok: false, problems: ['The owner is still solving this puzzle: do not check or name the move they are looking for.'] };
-      // in the opening drill a move is judged in the card's position; while the owner recalls the move, the card's own move is not
       const opening = this.openingNow();
-      if (opening?.asking && opening.card.move.san.replace(/[+#]/g, '') === move.replace(/[+#]/g, '')) return { ok: false, problems: ['The owner is recalling this move: do not check or name it.'] };
-      const endgame = this.mode === 'endgames' ? this.endgames.coachState() : null;
-      const egFen = endgame ? (endgame.playing ? endgame.fen : (endgame.slip?.fenBefore ?? endgame.lastMove?.baseFen ?? endgame.fen)) : undefined;
-      const base = egFen ? ({ ok: true, fen: egFen } as const) : opening ? ({ ok: true, fen: opening.fen } as const) : drill ? ({ ok: true, fen: drill.fen } as const) : this.baseFor(from);
+      const sought = (san: string): string | null => {
+        const same = (s: string) => s.replace(/[+#]/g, '') === san.replace(/[+#]/g, '');
+        // on the Puzzles tab a move is judged on the puzzle board; while the owner is solving, a move of the solution is not to be judged out loud
+        if (drill?.solving && drill.solution.some((s, i) => i % 2 === 0 && same(s))) return 'The owner is still solving this puzzle: do not check or name the move they are looking for.';
+        // in the opening drill a move is judged in the card's position; while the owner recalls the move, the card's own move is not
+        if (opening?.asking && same(opening.card.move.san)) return 'The owner is recalling this move: do not check or name it.';
+        return null;
+      };
+      const no = sought(move);
+      if (no) return { ok: false, problems: [no] };
+      const base = game ? ({ ok: true, fen: game.fen } as const) : board ? ({ ok: true, fen: board.fen } as const) : this.baseFor(from);
       if (!base.ok) return { ok: false, problems: [base.reason] };
-      const r = await this.facts.checkMove(base.fen, move, endgame ? endgame.you : opening ? opening.card.colour : drill ? drill.you : this.you());
+      const r = await this.facts.checkMove(base.fen, move, game ? game.you : board ? board.you : this.you());
       if (!r.legal) return { ok: true, legal: false, reason: r.reason, cite: r.factId, howToSayIt: `Give this reason and no other, and put ${r.factId ?? 'the id in cite'} in claims: then you may write the move as plain ${move}.`, legalMoves: r.legalMoves };
-      // the verdict in a few words, as the board's label has it: never "good" for a move that costs something or passes a chance over
-      const g = r.grade;
-      const quality = g.isBest
-        ? 'the strongest move'
-        : r.class === 'blunder'
-          ? 'a serious mistake'
-          : r.class === 'mistake'
-            ? 'a mistake'
-            : r.class === 'inaccuracy'
-              ? 'an inaccuracy: playable, not the best'
-              : g.missed
-                ? 'playable, but it passes a chance over'
-                : g.playedDelta < 0
-                  ? 'playable'
-                  : 'a good move';
-      return { ok: true, legal: true, move: r.san, quality, checkedBy: r.facts[0]?.data.source, facts: r.facts.map((f) => ({ id: f.id, type: f.type, text: f.text })), cite: r.factId };
+      const found = sought(r.san); // the same move spelled another way ("Nf7" for Nxf7)
+      if (found) return { ok: false, problems: [found] };
+      // in a game against the coach the stronger move stays the owner's to find
+      const told = game ? r.facts.filter((f) => f.id !== r.bestFactId) : r.facts;
+      return { ok: true, legal: true, move: r.san, quality: moveQuality(r), checkedBy: r.facts[0]?.data.source, facts: told.map((f) => ({ id: f.id, type: f.type, text: f.text })), cite: r.factId };
     },
 
     say: async (a) => {
@@ -4038,7 +5006,7 @@ export class App {
       if (res.ok) {
         turn.accepted++;
         // the hint ladder belongs to the analysis board
-        const elsewhere = (this.mode === 'puzzles' && (this.puzzles.drillState() || this.otherDrill())) || (this.mode === 'play' && this.play.sparState()) || this.openingNow() || this.walkNow() || (this.mode === 'endgames' && this.endgames.coachState());
+        const elsewhere = this.mode === 'lessons' || this.mode === 'today' || (this.mode === 'puzzles' && (this.puzzles.drillState() || this.otherDrill())) || (this.mode === 'play' && this.play.sparState()) || this.openingNow() || this.walkNow() || (this.mode === 'endgames' && this.endgames.coachState());
         if (!elsewhere) this.advanceLadder(kind, a.expect, false);
         return { ok: true, id: res.message!.id, messagesLeft: max - turn.accepted };
       }
@@ -4048,7 +5016,9 @@ export class App {
         // after repeated rejects the scripted fallback speaks, so the owner is never left waiting
         turn.fallbackSpoke = true;
         if (turn.event.kind === 'owner_question') this.systemSay("The coach's answer did not pass the fact check, so it was held back. Here is what the board says for certain:");
-        if (turn.event.scriptedFacts) this.speakFacts(turn.event.scriptedFacts);
+        // beside a game the event brings its own words: the analysis board's are about another position
+        if (this.mode === 'play' && turn.event.scripted) this.speakEventScript(turn.event);
+        else if (turn.event.scriptedFacts) this.speakFacts(turn.event.scriptedFacts);
         else this.speakScripted(this.scriptedAskFor(turn.event), await this.focusPacket(true));
         return { ok: false, problems: res.problems, attemptsLeft: 0, note: 'The scripted fallback has answered the owner instead. Stop for this event.' };
       }
@@ -4056,7 +5026,7 @@ export class App {
     },
 
     annotate: async (a) => {
-      if (this.mode === 'puzzles' || this.mode === 'play') return { ok: false, problems: [NOT_ON_PUZZLES] };
+      if (DRILL_MODES.has(this.mode) || this.mode === 'play') return { ok: false, problems: [NOT_ON_PUZZLES] };
       const st = this.stale(a.seq);
       if (st) return st;
       const stop = this.blocked();
@@ -4107,7 +5077,7 @@ export class App {
     },
 
     show_position: async (a) => {
-      if (this.mode === 'puzzles' || this.mode === 'play') return { ok: false, problems: [NOT_ON_PUZZLES] };
+      if (DRILL_MODES.has(this.mode) || this.mode === 'play') return { ok: false, problems: [NOT_ON_PUZZLES] };
       const st = this.stale(a.seq);
       if (st) return st;
       if (a.restore) {
@@ -4148,7 +5118,7 @@ export class App {
     },
 
     play_line: async (a) => {
-      if (this.mode === 'puzzles' || this.mode === 'play') return { ok: false, problems: [NOT_ON_PUZZLES] };
+      if (DRILL_MODES.has(this.mode) || this.mode === 'play') return { ok: false, problems: [NOT_ON_PUZZLES] };
       const st = this.stale(a.seq);
       if (st) return st;
       const s = this.session;

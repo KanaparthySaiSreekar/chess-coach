@@ -12,8 +12,9 @@ import { ConvertPanels } from './Convert.tsx';
 import { OpeningPanels } from './Openings.tsx';
 import { SpeedPanels } from './Speed.tsx';
 import { Message } from './CoachPanel.tsx';
+import { CoachSwitch } from './OpeningCoach.tsx';
 import { San } from './San.tsx';
-import { playTick, send, setting, type Store } from './store.ts';
+import { ofThisGo, playTick, send, setting, type Store } from './store.ts';
 
 /** "tomorrow", "in 5 days", "in about 3 months" */
 function comesBackIn(iso: string): string {
@@ -105,7 +106,7 @@ function Sets({ p, safety, threat, convert }: { p: PuzzleView; safety: Count; th
           </button>
           <p className="muted puzzle-level">One theme at a time · your level {p.level}</p>
           <div className="puzzle-themes-list">
-            {p.catalogue.slice(0, 14).map((t) => (
+            {p.catalogue.filter((t, i) => i < 14 || on('theme', t.theme)).map((t) => (
               <button key={t.theme} className={`chip${on('theme', t.theme) ? ' on' : ''}`} aria-pressed={on('theme', t.theme)} onClick={() => send({ type: 'puzzle', action: 'set', set: { kind: 'theme', theme: t.theme } })}>
                 {t.name}
               </button>
@@ -360,13 +361,15 @@ export function coachOn(s: Store): boolean {
 
 /** The drill coach's messages about the puzzle on the board, and the button to ask it for help. */
 function DrillCoach({ s, id }: { s: Store; id?: number }) {
-  if (!coachOn(s) || id === undefined) return null;
+  if (id === undefined) return null;
+  if (!coachOn(s)) return <CoachSwitch s={s} />;
   const p = s.puzzle;
-  const messages = s.thread.filter((m) => m.drill === id);
+  const messages = s.thread.filter(ofThisGo({ id, since: p?.since }));
   const solving = p?.status === 'solving' && p.yourTurn;
   const thinking = s.status?.state === 'thinking' || s.status?.state === 'retrying';
   return (
     <div className="drill-coach">
+      <CoachSwitch s={s} />
       {messages.length > 0 && (
         <div className="drill-thread" aria-live="polite">
           {messages.map((m) => (
@@ -374,7 +377,6 @@ function DrillCoach({ s, id }: { s: Store; id?: number }) {
           ))}
         </div>
       )}
-      {thinking && <p className="muted drill-thinking">The coach is thinking…</p>}
       {solving && (
         <button className="btn" disabled={thinking} onClick={() => send({ type: 'puzzle', action: 'ask_coach' })} title="The coach asks you a question about the position; it counts as a hint">
           Ask the coach

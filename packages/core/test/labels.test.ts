@@ -59,8 +59,13 @@ describe('move labels', () => {
     expect(label(two, 'Ne6', twoLines, line('g5e6 f7e6', -420))).toEqual({ label: 'blunder', why: 'it loses a knight', best: 'Bb5+', bestAt: { from: 'c4', to: 'b5' } });
   });
 
-  it('a book move is book whatever the engine thinks, and a single legal move is forced', () => {
-    expect(label(after('e4 e5 Nf3 Nc6'), 'Bc4', [line('f1b5', 30)], line('f1c4', -300), { book: 'Italian Game' })).toEqual({ label: 'book', why: 'Italian Game' });
+  it('a book move is book, unless it is a mistake or worse, and a single legal move is forced', () => {
+    expect(label(after('e4 e5 Nf3 Nc6'), 'Bc4', [line('f1b5', 30)], line('f1c4', -30), { book: 'Italian Game' })).toEqual({ label: 'book', why: 'Italian Game' });
+    // an inaccuracy is still book: many sound gambits are one by the engine's count
+    expect(label(after('e4 e5'), 'f4', [line('g1f3', 40)], line('f2f4', -40), { book: "King's Gambit" })).toMatchObject({ label: 'book' });
+    // the Fool's Mate is in the list of named openings; 2.g4 is no book move for that (D118)
+    expect(label(after('f3 e5'), 'g4', [line('e2e3', -60)], { pv: ['g2g4', 'd8h4'], score: { mate: -1 } }, { book: true })).toMatchObject({ label: 'blunder', why: 'it allows checkmate in 1' });
+    expect(label(after('f3 e5 g4'), 'Qh4#', [{ pv: ['d8h4'], score: { mate: 1 } }], { pv: ['d8h4'], score: { mate: 1 } }, { book: "Barnes Opening: Fool's Mate" })).toMatchObject({ label: 'best' });
     // the rook cuts the king off: Kg1 is the only legal move
     expect(label('k7/8/8/8/8/8/r7/7K w - - 0 1', 'Kg1', [line('h1g1', -900)], line('h1g1', -900))).toEqual({ label: 'forced', why: 'the only legal move' });
   });

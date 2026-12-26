@@ -12,6 +12,7 @@ import type { PresetView, SettingView } from '@chess-coach/core';
 import { send, useStore } from './store.ts';
 import { Sheet } from './ui.tsx';
 import { PieceBox } from './San.tsx';
+import { Backups } from './Backups.tsx';
 import { VoiceInstall, VoicePicker } from './Voice.tsx';
 
 const pretty = (s: SettingView, option: string) => s.optionLabels?.[option] ?? option;
@@ -117,7 +118,7 @@ export function presetActive(p: PresetView, settings: SettingView[]): boolean {
 }
 
 export function Presets({ compact }: { compact?: boolean }) {
-  const { presets, settings } = useStore();
+  const { presets, settings, presetUndo } = useStore();
   if (!presets.length) return null;
   return (
     <div className={`presets${compact ? ' compact' : ''}`}>
@@ -133,6 +134,11 @@ export function Presets({ compact }: { compact?: boolean }) {
           </button>
         );
       })}
+      {presetUndo && (
+        <button className="link preset-undo" onClick={() => send({ type: 'preset_undo' })}>
+          Put back what “{presetUndo}” changed
+        </button>
+      )}
     </div>
   );
 }
@@ -227,6 +233,7 @@ export function SettingsWindow({ onClose }: { onClose: () => void }) {
                   )}
                 </div>
                 {g === 'Voice' && <VoiceInstall />}
+                {g === 'Backup' && !q && tab === g && <Backups />}
                 <div className="group">
                   {rows.map((s) => {
                     const isChanged = s.value !== s.default;

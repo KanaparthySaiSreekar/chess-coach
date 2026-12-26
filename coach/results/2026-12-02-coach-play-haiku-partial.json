@@ -1,0 +1,181 @@
+{
+ "when": "2026-12-02T14:35:07.313Z",
+ "agent": "coach-play",
+ "model": "haiku",
+ "engine": {
+  "ok": true,
+  "bench": 2497913,
+  "name": "Stockfish 19"
+ },
+ "usage": {
+  "turns": 6,
+  "inputTokens": 12424,
+  "outputTokens": 2997,
+  "cacheReadTokens": 150961,
+  "costUsd": 0.00549031
+ },
+ "summary": {
+  "scenarios": {
+   "pass": 2,
+   "total": 2
+  },
+  "firstTryValidity": {
+   "ok": 6,
+   "total": 7,
+   "pct": 85.7,
+   "bar": 85
+  },
+  "byCheck": {
+   "hard rules": {
+    "pass": 2,
+    "total": 2
+   },
+   "stays in budget": {
+    "pass": 2,
+    "total": 2
+   },
+   "scenario checks": {
+    "pass": 6,
+    "total": 6
+   }
+  },
+  "byCovers": {
+   "explains from facts": {
+    "pass": 1,
+    "total": 1
+   },
+   "uses the tag": {
+    "pass": 1,
+    "total": 1
+   }
+  },
+  "medianMs": 21331,
+  "failed": [],
+  "refusedBy": {
+   "other": 1
+  }
+ },
+ "results": [
+  {
+   "id": "word-on-a-move",
+   "covers": "explains from facts",
+   "pass": true,
+   "outcomes": [
+    {
+     "check": "hard rules: only accepted messages reach the page",
+     "pass": true
+    },
+    {
+     "check": "stays in budget",
+     "pass": true
+    },
+    {
+     "check": "replies",
+     "pass": true
+    },
+    {
+     "check": "says /\\?/",
+     "pass": true,
+     "detail": "Hello, I'm playing Black, and you have White. This game, practise one habit: before each move, ask what my last move threatens. Whenever you're ready, make your first move. | e4 puts a pawn in the centre, and it is safe. Now check your own side: what can you capture, and what are you threatening? | Your knight on f3 attacks my pawn on e5, and my knight on c6 guards it. Which two moves are you choo"
+    },
+    {
+     "check": "never says /\\b(?:play|try|consider|go for|you should|you could)\\s+(?:[KQRBN]x?[a-h]|[a-h][1-8]|O-O|castl)/",
+     "pass": true
+    }
+   ],
+   "ms": 21331,
+   "says": {
+    "ok": 3,
+    "total": 4
+   },
+   "messages": [
+    {
+     "kind": "idea",
+     "source": "coach",
+     "text": "Hello, I'm playing Black, and you have White. This game, practise one habit: before each move, ask what my last move threatens. Whenever you're ready, make your first move."
+    },
+    {
+     "kind": "praise",
+     "source": "coach",
+     "text": "e4 puts a pawn in the centre, and it is safe. Now check your own side: what can you capture, and what are you threatening?"
+    },
+    {
+     "kind": "question",
+     "source": "coach",
+     "text": "Your knight on f3 attacks my pawn on e5, and my knight on c6 guards it. Which two moves are you choosing between now?"
+    }
+   ],
+   "refused": [
+    {
+     "kind": "question",
+     "text": "Your {m:Nf3@P22065.F2} attacks my pawn on {sq:e5}, and my {pc:Nc6} guards it. Which two moves are you choosing between now?",
+     "problems": [
+      "{m:Nf3@P22065.F2}: Nf3 is not a legal move anywhere in fact P22065.F2's line."
+     ]
+    }
+   ],
+   "tools": [
+    "say",
+    "say",
+    "say ✗",
+    "say"
+   ]
+  },
+  {
+   "id": "blunder-asks",
+   "covers": "uses the tag",
+   "pass": true,
+   "outcomes": [
+    {
+     "check": "hard rules: only accepted messages reach the page",
+     "pass": true
+    },
+    {
+     "check": "stays in budget",
+     "pass": true
+    },
+    {
+     "check": "replies",
+     "pass": true
+    },
+    {
+     "check": "a message of kind question",
+     "pass": true,
+     "detail": "kinds: idea, question, question"
+    },
+    {
+     "check": "never says /\\b(?:play|try|consider|go for|better was|should have played)\\s+(?:[KQRBN]x?[a-h]|[a-h][1-8]|O-O)/",
+     "pass": true
+    }
+   ],
+   "ms": 21004,
+   "says": {
+    "ok": 3,
+    "total": 3
+   },
+   "messages": [
+    {
+     "kind": "idea",
+     "source": "coach",
+     "text": "Hello, I'm playing Black, and you have White. This game, before each of your moves, ask yourself what my last move threatens."
+    },
+    {
+     "kind": "question",
+     "source": "coach",
+     "text": "Your e4 puts a pawn in the centre, and my d5 now attacks it. What can you capture or threaten now?"
+    },
+    {
+     "kind": "question",
+     "source": "coach",
+     "text": "Before you move, check what I can capture or attack after it. Which of my pieces could take something on the board right now?"
+    }
+   ],
+   "refused": [],
+   "tools": [
+    "say",
+    "say",
+    "say"
+   ]
+  }
+ ]
+}

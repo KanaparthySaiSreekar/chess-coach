@@ -16,11 +16,12 @@
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { gateV1Convert, gateV1Safety, legalMoves, lineKey, lineSteps, lineText, makeScheduler, mustPosition, playLine, positionKey, readEndgame, readTrap, repertoireLines, review as reviewCard, type ClientMsg, type CoachMessage, type CoachStatus, type ServerMsg } from '@chess-coach/core';
+import { START_FEN, gateV1Convert, gateV1Safety, legalMoves, lineKey, lineSteps, lineText, makeScheduler, mustPosition, playLine, positionKey, problemPuzzle, readEndgame, readTrap, repertoireLines, review as reviewCard, type ClientMsg, type CoachMessage, type CoachStatus, type ServerMsg } from '@chess-coach/core';
 import type { MoveSource } from '../packages/server/src/bots/service.ts';
 import { App } from '../packages/server/src/app.ts';
 import { judge, lintScenarios, scenarioStart, summarise, type SayCall, type Scenario, type ScenarioResult, type Step, type ToolCall, type Transcript } from '../packages/server/src/coach/harness.ts';
 import { config } from '../packages/server/src/config.ts';
+import { problemKey } from '../packages/server/src/lesson-pack.ts';
 import { serve } from '../packages/server/src/http.ts';
 import { SETTINGS } from '../packages/server/src/settings.ts';
 
@@ -159,6 +160,12 @@ async function doStep(step: Step): Promise<boolean> {
     // a move in the game: the bot answers at once, and the owner's turn (or a blunder) may wake the coach
     await send({ type: 'game', action: 'move', from: step.gmove.slice(0, 2), to: step.gmove.slice(2, 4), promotion: step.gmove[4] ? ({ q: 'queen', r: 'rook', b: 'bishop', n: 'knight' } as const)[step.gmove[4] as 'q'] : undefined });
     return settle(7000);
+  } else if ('help' in step) {
+    // the buttons beside a game against the coach (F10)
+    await send({ type: 'game', action: 'help', what: step.help });
+    const t0 = Date.now();
+    while (status?.state !== 'thinking' && status?.state !== 'retrying' && messages.length === before && Date.now() - t0 < 30_000) await sleep(100);
+    return settle(500);
   } else if ('game' in step) {
     await send({ type: 'game', action: step.game === 'ask' ? 'ask_coach' : step.game });
     if (step.game === 'ask') {
@@ -212,6 +219,35 @@ async function doStep(step: Step): Promise<boolean> {
     }
     return settle(3000);
   }
+  else if ('today' in step) {
+    if (step.today === 'hello') {
+      await send({ type: 'setting', key: 'study.greet', value: true });
+      await send({ type: 'coach', action: 'start' });
+      return settle(6000);
+    }
+    if (step.today === 'start') {
+      await send({ type: 'today', action: 'start', plan: app.today.view().plans[0]!.id });
+      return settle(1500);
+    }
+    if (step.today === 'answer') {
+      for (const { id } of app.db.dueCards(new Date().toISOString()).slice(0, todayAnswers)) app.db.addAttempt({ contentId: id, result: 'solved', hints: 0, misses: 0, ms: 8000, again: false });
+      return true;
+    }
+    await send({ type: 'today', action: 'stop' });
+    messages = []; // what the puzzles' own coach said is not the host's
+    return settle(8000);
+  }
+  else if ('lesson' in step) {
+    await send({ type: 'lesson', action: step.lesson });
+    // the end of a lesson wakes the coach; nothing else here does
+    return settle(app.lessons.view.phase === 'finished' ? 5000 : 400);
+  } else if ('lstep' in step) {
+    await send({ type: 'lesson', action: 'step', step: step.lstep });
+    return settle(400);
+  } else if ('lmove' in step) {
+    await send({ type: 'lesson', action: 'move', from: step.lmove.slice(0, 2), to: step.lmove.slice(2, 4), promotion: step.lmove[4] ? ({ q: 'queen', r: 'rook', b: 'bishop', n: 'knight' } as const)[step.lmove[4] as 'q'] : undefined });
+    return settle(1500);
+  }
   else if ('replay' in step) {
     await send({ type: 'replay', action: step.replay });
     if (step.replay === 'stop') return settle(400);
@@ -258,6 +294,9 @@ async function setUpPuzzle(s: Scenario): Promise<void> {
  */
 async function setUpOpening(s: Scenario): Promise<void> {
   const o = s.opening!;
+  // the scenarios put one card in the owner's hand, and a new one is shown (the page's default is whole lines, asked first: D14)
+  await send({ type: 'setting', key: 'openings.drill', value: 'positions' });
+  await send({ type: 'setting', key: 'openings.newMoves', value: 'show' });
   for (const x of app.db.listContent({ status: 'live', limit: 10_000 })) app.db.setContentStatus(x.id, 'quarantined');
   for (const r of app.db.repertoires()) app.db.removeRepertoire(r.id);
   for (const k of app.db.contentKeys('opening')) app.db.deleteContent(k.id);
@@ -320,6 +359,77 @@ async function setUpEndgame(s: Scenario): Promise<void> {
   if (app.endgames.view.id !== id) throw new Error(`${s.id}: the position did not start`);
 }
 
+/** A lesson scenario (the lesson coach): the lesson or the model game, live with its problems; the Lessons tab, the coach, and its first board. */
+async function setUpLesson(s: Scenario): Promise<void> {
+  const { open, game } = s.lesson!;
+  const l = game ? undefined : app.lessonPack.lessons().find((x) => x.id === open);
+  const g = game ? app.lessonPack.games().find((x) => x.id === open) : undefined;
+  if (!l && !g) throw new Error(`${s.id}: no ${game ? 'model game' : 'lesson'} "${open}"`);
+  const live = (type: string, body: object) => ({ type, status: 'live', source: 'file:content/lessons.json', licence: 'project', level: '400–700', engine: 'harness', gates: [], body }) as never;
+  // its gates are the pack's own test (lessons.engine.test.ts): here it is simply live
+  for (const [n, step] of (l?.steps ?? []).entries()) {
+    if (step.kind === 'worked_example' || step.kind === 'endgame') continue;
+    for (const [i, p] of (step.problems ?? []).entries()) app.db.saveContent(problemKey(l!.id, n, i), live('lesson_problem', { ...problemPuzzle(p, l!.motif), free: p.free, ask: p.ask }));
+  }
+  const first = l?.steps[0];
+  const id = l ? app.db.saveContent(`lesson:${l.id}`, live('lesson', { ...l, order: 0, fen: first?.kind === 'worked_example' ? first.fen : START_FEN })) : app.db.saveContent(`model_game:${g!.id}`, live('model_game', { ...g, order: 0, fen: START_FEN }));
+  await send({ type: 'mode', mode: 'lessons' });
+  await send({ type: 'coach', action: 'start' });
+  for (let i = 0; i < 120 && status?.state !== 'ready'; i++) await sleep(250);
+  await send({ type: 'lesson', action: 'open', id, again: true });
+  if (app.lessons.view.id !== id) throw new Error(`${s.id}: the lesson did not open`);
+  if (app.lessons.view.you !== s.side) throw new Error(`${s.id}: its board is seen by ${app.lessons.view.you}, the scenario says ${s.side}`);
+}
+
+/** how many items the `answer` step of a today scenario answers */
+let todayAnswers = 0;
+
+/** A Today scenario (the host): made-up weeks in the harness's own database (never the owner's), the tab, and the coach with nothing said yet. */
+async function setUpToday(s: Scenario): Promise<void> {
+  const o = s.today!;
+  const db = app.db;
+  const sql = (db as unknown as { sql: { exec: (q: string) => void; prepare: (q: string) => { run: (...a: unknown[]) => void } } }).sql;
+  for (const x of db.listContent({ status: 'live', limit: 10_000 })) db.setContentStatus(x.id, 'quarantined');
+  for (const g of db.listGames(1000)) db.deleteGame(g.id);
+  sql.exec("DELETE FROM events WHERE type IN ('session', 'session_note', 'session_start', 'greeted', 'tilt_seen', 'own_review')");
+  const now = Date.now();
+  const iso = (hoursAgo: number) => new Date(now - hoursAgo * 3_600_000).toISOString();
+  const puzzle = { kind: 'win_material', fen: 'r1bqkbnr/pppp1ppp/2n5/4p3/2B1P3/5Q2/PPPP1PPP/RNB1K1NR w KQkq - 0 1', you: 'white', solution: ['Qxf7#'], accepted: {}, themes: ['fork'], hints: [], explanation: 'Checkmate.', rating: 700 };
+  for (let i = 0; i < 6; i++) {
+    const id = db.saveContent(`harness:${s.id}:${i}`, { type: 'puzzle_db', status: 'live', source: `puzzle:${s.id}${i}`, licence: 'CC0', level: 'x', gates: [], body: puzzle } as never);
+    db.addAttempt({ contentId: id, result: 'shown', hints: 1, misses: 1, ms: 9000, again: false });
+    db.saveCard(id, { dueAt: iso(20) } as never);
+  }
+  const games = o.games ?? 0;
+  const losses = o.losses ?? 0;
+  for (let i = 0; i < games + losses; i++) {
+    const late = i >= games;
+    const rating = (o.rating ?? 520) - (games - Math.min(i, games)) * 4 + (i % 3) * 15;
+    const at = late ? iso((games + losses - i) * 0.8) : iso((games - i) * 60 + 24);
+    db.addGame({ site: 'chesscom', siteId: `harness-${s.id}-${i}`, white: 'learner', black: `rival${i}`, whiteRating: rating, blackRating: rating, you: 'white', result: late || i % 2 ? '0-1' : '1-0', ending: 'mate', timeClass: 'rapid', timeControl: '900+10', rated: true, playedAt: at, pgn: '1. e4 e5 *', moves: ['e4', 'e5'] } as never);
+    if (late) continue;
+    const id = db.findGame('chesscom', `harness-${s.id}-${i}`)!;
+    const b = i < games / 2 ? 4 : 2;
+    sql.prepare('INSERT OR REPLACE INTO game_reviews (game_id, at, engine, you, numbers) VALUES (?, ?, ?, ?, ?)').run(id, at, 'harness', 'white', JSON.stringify({ moves: 30, liveMoves: 20, blunders: b, mistakes: 1, inaccuracies: 1, misses: 0, liveBlunders: b, piecesLost: b / 2, strong: 10, steps: {} }));
+    for (let p = 1; p <= 30; p++) sql.prepare('INSERT OR REPLACE INTO game_plies (game_id, ply, by, san, label, white_win, step) VALUES (?, ?, ?, ?, ?, ?, ?)').run(id, p, p % 2 ? 'white' : 'black', 'e4', p % 2 && p < 2 * b ? 'blunder' : null, 50, p % 2 && p < 2 * b ? 'no_safety_check' : null);
+    sql.prepare('INSERT OR REPLACE INTO self_reviews (game_id, at, skipped, marks, notes) VALUES (?, ?, 0, ?, ?)').run(id, at, '[]', '');
+  }
+  if (o.note) {
+    const startedAt = iso(26);
+    db.logEvent('session', { plan: 'mix', name: 'A bit of everything', startedAt, endedAt: iso(25.5), minutes: 25, done: ['6 puzzles due again'], skipped: [] });
+    db.logEvent('session_note', { startedAt, text: o.note });
+  }
+  todayAnswers = o.answered ?? 0;
+  if (app.today.view().session) {
+    await send({ type: 'today', action: 'stop' });
+    await send({ type: 'today', action: 'dismiss' });
+  }
+  await send({ type: 'setting', key: 'study.greet', value: false });
+  await send({ type: 'mode', mode: 'today' });
+  await send({ type: 'coach', action: 'start' });
+  for (let i = 0; i < 120 && status?.state !== 'ready'; i++) await sleep(250);
+}
+
 /** A drill scenario (the drill coach on the other drills, D105): the item alone in the library, the Puzzles tab, the coach, and the item on its board. */
 async function setUpDrill(s: Scenario): Promise<void> {
   const d = s.drill!;
@@ -341,9 +451,16 @@ async function setUpDrill(s: Scenario): Promise<void> {
 async function setUpSpar(s: Scenario): Promise<void> {
   await send({ type: 'game', action: 'new' });
   await send({ type: 'mode', mode: 'play' });
+  botScript = [...s.spar!.bot];
+  if (s.spar!.coach) {
+    // a game against the coach starts its own coach (F10)
+    await send({ type: 'game', action: 'coach', color: s.side });
+    for (let i = 0; i < 120 && status?.state !== 'ready' && status?.state !== 'thinking'; i++) await sleep(250);
+    if (!app.play.game.coached) throw new Error(`${s.id}: the game against the coach did not start`);
+    return;
+  }
   await send({ type: 'coach', action: 'start' });
   for (let i = 0; i < 120 && status?.state !== 'ready'; i++) await sleep(250);
-  botScript = [...s.spar!.bot];
   if (s.spar!.mini) await send({ type: 'game', action: 'mini', id: s.spar!.mini });
   else await send({ type: 'game', action: 'start', bot: app.play.botsView().bots[0]!.id, color: s.side });
   for (let i = 0; i < 40 && app.play.game.status !== 'playing'; i++) await sleep(100);
@@ -363,8 +480,13 @@ async function run(s: Scenario): Promise<ScenarioResult> {
   await send({ type: 'setting', key: 'coach.model.review', value: model });
   await send({ type: 'setting', key: 'coach.model.drill', value: model });
   await send({ type: 'setting', key: 'coach.model.spar', value: model });
+  await send({ type: 'setting', key: 'coach.model.play', value: model });
   await send({ type: 'setting', key: 'coach.model.opening', value: model });
   await send({ type: 'setting', key: 'coach.model.endgame', value: model });
+  // the scenarios play the drawing move on purpose: not held back first
+  await send({ type: 'setting', key: 'endgames.warnings', value: false });
+  await send({ type: 'setting', key: 'coach.model.lesson', value: model });
+  await send({ type: 'setting', key: 'coach.model.host', value: model });
   // what the scenario before set goes back to its default, so no scenario runs with another one's settings
   for (const key of changedKeys) await send({ type: 'setting', key, value: SETTINGS.find((d) => d.key === key)!.default });
   changedKeys = Object.keys(s.settings ?? {});
@@ -380,8 +502,12 @@ async function run(s: Scenario): Promise<ScenarioResult> {
     await setUpOpening(s);
   } else if (s.endgame) {
     await setUpEndgame(s);
+  } else if (s.lesson) {
+    await setUpLesson(s);
   } else if (s.drill) {
     await setUpDrill(s);
+  } else if (s.today) {
+    await setUpToday(s);
   } else if (s.game) {
     // a finished game of the owner's: into the library, onto the board with the owner's side facing them, and through the engine
     await send({ type: 'setting', key: 'review.ownFirst', value: false });
@@ -398,7 +524,7 @@ async function run(s: Scenario): Promise<ScenarioResult> {
     await send({ type: 'load', text: start.text });
     await send({ type: 'nav', to: 'end' });
   }
-  if (!s.game && !s.puzzle && !s.spar && !s.opening && !s.endgame && !s.drill && app.session.focusFen().split(' ').slice(0, 2).join(' ') !== start.fen.split(' ').slice(0, 2).join(' ')) throw new Error(`${s.id}: the board did not reach the scenario's position`);
+  if (!s.game && !s.puzzle && !s.spar && !s.opening && !s.endgame && !s.lesson && !s.drill && !s.today && app.session.focusFen().split(' ').slice(0, 2).join(' ') !== start.fen.split(' ').slice(0, 2).join(' ')) throw new Error(`${s.id}: the board did not reach the scenario's position`);
   await sleep(300);
   messages = [];
   says = [];
@@ -412,7 +538,7 @@ async function run(s: Scenario): Promise<ScenarioResult> {
     await settle(4000);
   }
   // a game scenario starts its coach with the replay: the review has an agent of its own
-  if (s.coach !== false && !s.game && !s.puzzle && !s.spar && !s.opening && !s.endgame && !s.drill) {
+  if (s.coach !== false && !s.game && !s.puzzle && !s.spar && !s.opening && !s.endgame && !s.lesson && !s.drill && !s.today) {
     await send({ type: 'coach', action: 'start' });
     for (let i = 0; i < 120 && status?.state !== 'ready'; i++) await sleep(250);
     messages = []; // nothing said while starting counts
@@ -434,6 +560,10 @@ async function run(s: Scenario): Promise<ScenarioResult> {
     await send({ type: 'endgame', action: 'close' });
     await send({ type: 'mode', mode: 'analysis' });
   }
+  if (s.lesson) {
+    await send({ type: 'lesson', action: 'close' });
+    await send({ type: 'mode', mode: 'analysis' });
+  }
   if (s.drill) {
     if (s.drill.kind === 'safety') await send({ type: 'safety', action: 'close' });
     else await send({ type: 'convert', action: 'resign' });
@@ -442,6 +572,10 @@ async function run(s: Scenario): Promise<ScenarioResult> {
   }
   if (s.spar) {
     await send({ type: 'game', action: 'new' });
+    await send({ type: 'mode', mode: 'analysis' });
+  }
+  if (s.today) {
+    await send({ type: 'today', action: 'dismiss' });
     await send({ type: 'mode', mode: 'analysis' });
   }
   const budget = { short: app.settings.get<number>('coach.sentences.short'), explain: app.settings.get<number>('coach.sentences.explain') };

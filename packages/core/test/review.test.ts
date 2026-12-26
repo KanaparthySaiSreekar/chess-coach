@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { START_FEN, gradeGame, isLiveMove, momentCandidates, pickMoments, playLine, pointDepth, replayPlan, summariseGame, tagGame, type Color, type EngineEval, type GamePly, type GradeResult, type MoveLabel, type SkippedStep } from '../src/index.ts';
+import { START_FEN, gradeGame, isLiveMove, momentCandidates, nearLine, pickMoments, playLine, pointDepth, replayPlan, settleLabel, summariseGame, tagGame, type Color, type EngineEval, type GamePly, type GradeResult, type MoveLabel, type SkippedStep } from '../src/index.ts';
 
 // The Scholar's Mate, with the engine's answers written by hand: every move is the engine's own
 // choice except 3...Nf6, where it wanted g6.
@@ -61,6 +61,53 @@ const slip = (ply: number, label: MoveLabel, drop: number, over: Partial<GradeRe
   fenAfter: START_FEN,
   judged: { label, why: `it loses something on move ${ply}`, best: `b${ply}` },
   grade: { live: true, drop, givenAway: 3, best: `b${ply}`, ...over } as GradeResult,
+});
+
+describe('not sure (B11, WP 5.9)', () => {
+  const g = (drop: number, over: Partial<GradeResult> = {}): Partial<GradeResult> => ({ live: true, drop, givenAway: 0, isBest: false, bestScore: { cp: 40 }, ...over });
+  const move = (label: MoveLabel, drop: number, over: Partial<GradeResult> = {}) => slip(9, label, drop, g(drop, over));
+  const again = (label: MoveLabel, drop: number, over: Partial<GradeResult> = {}) => ({ judged: { label }, grade: g(drop, over) as GradeResult });
+
+  it('looks again at a move near the line between two labels, not at a clear one', () => {
+    for (const drop of [3.5, 6.5, 8.5, 11.5, 13.5, 16.5]) expect(nearLine(move('mistake', drop))).toBe(true);
+    for (const drop of [0.5, 7.5, 12.5, 20, 60]) expect(nearLine(move('mistake', drop))).toBe(false);
+    // the owner's own thresholds are the lines
+    expect(nearLine(move('mistake', 20), { inaccuracy: 10, mistake: 20, blunder: 30 })).toBe(true);
+  });
+
+  it("never at the engine's own choice, a book move, or what the board shows", () => {
+    expect(nearLine(move('best', 4, { isBest: true }))).toBe(false);
+    expect(nearLine({ ...move('book', 4), grade: null })).toBe(false);
+    expect(nearLine(move('blunder', 14, { givenAway: 3 }))).toBe(false);
+    expect(nearLine(move('blunder', 14, { mateAllowed: 2 }))).toBe(false);
+    expect(nearLine(move('miss', 14, { bestScore: { mate: 2 } }))).toBe(false);
+  });
+
+  it('two different answers: no label; the same answer, or what the board shows, keeps one', () => {
+    const changed = move('mistake', 10.5);
+    settleLabel(changed, again('inaccuracy', 9));
+    expect(changed).toMatchObject({ unsure: true, grade: { drop: 9 } });
+    expect(changed.judged).toBeUndefined();
+    const fine = move('good', 4.5);
+    settleLabel(fine, again('excellent', 1.5));
+    expect(fine).toMatchObject({ judged: { label: 'excellent', sure: true } });
+    expect(fine.unsure).toBeUndefined();
+    const hung = move('inaccuracy', 6);
+    settleLabel(hung, again('blunder', 30, { givenAway: 3 }));
+    expect(hung).toMatchObject({ judged: { label: 'blunder', sure: true } });
+    const decided = move('mistake', 10.5);
+    settleLabel(decided, again('inaccuracy', 9), true);
+    expect(decided).toMatchObject({ judged: { label: 'inaccuracy', sure: true } });
+  });
+
+  it('counts as a move and as no slip, and is never a key moment', () => {
+    const close = move('mistake', 10.5);
+    settleLabel(close, again('inaccuracy', 9));
+    const plies = [close, slip(21, 'blunder', 40)];
+    expect(summariseGame(plies, 'white')).toMatchObject({ moves: 2, liveMoves: 2, mistakes: 0, blunders: 1, unsure: 1 });
+    expect(pickMoments(plies, 'white').map((m) => m.ply)).toEqual([21]);
+    expect(summariseGame([slip(21, 'blunder', 40)], 'white')).not.toHaveProperty('unsure');
+  });
 });
 
 describe('choosing the key moments', () => {

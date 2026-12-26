@@ -1,28 +1,34 @@
 // The page: a toolbar on top (the mark, the mode picker, the Game menu, the View switches and the
 // settings); below it three panes side by side: the moves on the left, the shared board with its
-// eval bar in the middle, the coach on the right. "Play a bot" has its own screen.
+// eval bar in the middle, the coach on the right. "Play" has its own screen.
 
 import { useEffect, useState } from 'react';
-import { ArrowUpDown, BookOpen, ChevronDown, ClipboardCheck, Eraser, FolderOpen, Grid3x3, Microscope, PenOff, Plus, RefreshCw, RotateCcw, Settings as Gear, Share, ShieldCheck, SlidersHorizontal, Tags, Undo2 } from 'lucide-react';
-import { BAD_LABELS, START_FEN, demoFen, demoGauge, demoLastMove, gaugeWords, type AppMode, type Color, type Gauge, type Judged, type Shape } from '@chess-coach/core';
+import { ArrowUpDown, BookOpen, ChevronDown, ClipboardCheck, ClipboardCopy, Eraser, Film, FolderOpen, Grid3x3, ImageDown, Microscope, PenOff, Plus, RefreshCw, RotateCcw, Settings as Gear, Share, ShieldCheck, SlidersHorizontal, Swords, Tags, Undo2 } from 'lucide-react';
+import { BAD_LABELS, START_FEN, demoFen, demoGauge, demoLastMove, gaugeWords, pictureAllowed, videoProblem, mainlineEnd, pathTo, type AppMode, type Color, type Gauge, type Judged, type Shape } from '@chess-coach/core';
 import { Board } from './Board.tsx';
 import { CoachPanel } from './CoachPanel.tsx';
 import { DemoBar, DemoLines, demoView, stepDemo } from './DemoBar.tsx';
 import { EditorView } from './Editor.tsx';
 import { EvalBar } from './EvalBar.tsx';
 import { ExplorerPane } from './Explorer.tsx';
+import { TablebasePane } from './Tablebase.tsx';
 import { RepGameNote } from './RepGame.tsx';
 import { MaterialStrip } from './Material.tsx';
 import { OpeningsTab } from './OpeningsTab.tsx';
 import { SystemStats } from './SystemStats.tsx';
 import { EndgamesTab } from './Endgames.tsx';
+import { LessonsTab } from './Lessons.tsx';
+import { SessionBar, TodayTab } from './Today.tsx';
 import { GamesView } from './Games.tsx';
-import { KeyMoments } from './Moments.tsx';
-import { Verdict } from './labels.tsx';
+import { KeyMoments, ReplayBar } from './Moments.tsx';
+import { LabelIconsContext, NotSure, Verdict, type LabelIcons } from './labels.tsx';
 import { MoveList } from './MoveList.tsx';
 import { PlayView } from './Play.tsx';
+import { PlayFromDialog } from './PlayFrom.tsx';
+import { copyPicture, savePicture } from './picture.ts';
 import { PuzzlesView } from './Puzzles.tsx';
 import { StudiesDialog } from './Studies.tsx';
+import { VideoDialog } from './Video.tsx';
 import { ContentReviewDialog } from './ContentReview.tsx';
 import { SanLine } from './San.tsx';
 import { Control, Presets, SettingsWindow } from './Settings.tsx';
@@ -193,8 +199,10 @@ function ModePicker({ s }: { s: Store }) {
   );
   return (
     <nav className="modes" role="tablist" aria-label="Mode">
+      {tab('today', 'Today', s.today?.session?.status === 'running' ? 'Your session is under way' : s.today?.tilt ? 'A word after your last games' : undefined)}
       {tab('analysis', 'Analysis board')}
-      {tab('play', 'Play a bot', s.game?.status === 'playing' ? 'A game is in progress' : undefined)}
+      {tab('play', 'Play', s.game?.status === 'playing' ? 'A game is in progress' : undefined)}
+      {tab('lessons', 'Lessons')}
       {tab('puzzles', 'Puzzles', s.puzzle && s.puzzle.fresh > 0 ? `${s.puzzle.fresh} ${s.puzzle.fresh === 1 ? 'puzzle' : 'puzzles'} not tried yet` : undefined)}
       {tab('openings', 'Openings', s.opening && s.opening.due > 0 ? `${s.opening.due} opening ${s.opening.due === 1 ? 'card' : 'cards'} due` : undefined)}
       {tab('endgames', 'Endgames', s.endgame && s.endgame.due > 0 ? `${s.endgame.due} ${s.endgame.due === 1 ? 'endgame' : 'endgames'} due` : undefined)}
@@ -241,6 +249,9 @@ export function App() {
   const [showStudies, setShowStudies] = useState(false);
   const [showContent, setShowContent] = useState(false);
   const [showReset, setShowReset] = useState(false);
+  // play from here (F11): the place on the board it would start from
+  const [playFrom, setPlayFrom] = useState<string | null>(null);
+  const [showVideo, setShowVideo] = useState(false);
   // the board editor takes the place of the analysis board while a position is being set up (I2)
   const [editing, setEditing] = useState(false);
   const st = s.state;
@@ -261,6 +272,8 @@ export function App() {
         setShowSettings(false);
         setShowLoad(false);
         setShowReset(false);
+        setPlayFrom(null);
+        setShowVideo(false);
         setEditing(false);
         // the sheets too: a button that disables itself drops the focus out of its sheet, where the sheet's own Escape cannot hear it
         setShowStudies(false);
@@ -311,6 +324,8 @@ export function App() {
   const node = st.tree.nodes[st.focus]!;
   const moveCount = Object.keys(st.tree.nodes).length - 1;
   const customStart = st.tree.rootFen !== START_FEN;
+  // not on the coach's board, and not where the game is over
+  const noPlayFrom = st.layer === 'demo' || !!st.over;
   const reset = () => {
     if (moveCount === 0 && !customStart) return toast('info', 'The board is already at the starting position.');
     setShowReset(true);
@@ -319,6 +334,18 @@ export function App() {
     stopAnim();
     send({ type: 'flip' });
   };
+  // the board on the screen as a picture (I19): never a course's
+  const picture: MenuEntry[] = [
+    { label: 'Save a picture of the board', icon: ImageDown, run: () => void savePicture(), disabled: !pictureAllowed(s.mode, st.mode) },
+    { label: 'Copy a picture of the board', icon: ClipboardCopy, run: () => void copyPicture(), disabled: !pictureAllowed(s.mode, st.mode) },
+  ];
+  // a video of the finished game on the board (I21); where there can be none, it says why
+  const video = () => {
+    const replay = s.review && s.review.gameId === st.game?.id ? s.review.replay : undefined;
+    const problem = videoProblem({ tab: s.mode, board: st.mode, game: st.game, moves: pathTo(st.tree, mainlineEnd(st.tree)).length - 1, looking: !!replay && replay.phase !== 'finished' });
+    if (problem) toast('info', problem);
+    else setShowVideo(true);
+  };
   // every command of the current mode, in one menu (I15): the game first, then the board, then the conversation
   const menu: MenuEntry[] = analysis
     ? [
@@ -326,12 +353,15 @@ export function App() {
         { label: 'Set up a position…', icon: Grid3x3, run: () => setEditing(true) },
         { label: 'Export the PGN…', icon: Share, run: () => send({ type: 'export' }) },
         { label: 'Studies…', icon: BookOpen, run: () => setShowStudies(true) },
+        { label: 'Play from here…', icon: Swords, run: () => setPlayFrom(st.focus), disabled: noPlayFrom },
         { label: 'Review content…', icon: ClipboardCheck, run: () => setShowContent(true) },
         { label: 'Reset the board…', icon: RotateCcw, run: reset },
         'sep',
         { label: 'Label every move of this game', icon: Tags, run: () => send({ type: 'label_all' }), disabled: moveCount === 0 || !!s.busy },
         { label: 'Flip the board', icon: ArrowUpDown, hint: 'F', run: flip },
         { label: 'Clear my drawings on this position', icon: PenOff, run: () => send({ type: 'shapes', shapes: [] }), disabled: st.shapes.owner.length === 0 },
+        ...picture,
+        { label: 'Make a video of this game…', icon: Film, run: video },
         'sep',
         { label: 'Clear the conversation', icon: Eraser, run: () => send({ type: 'clear_thread' }), disabled: s.thread.length === 0 },
         'sep',
@@ -341,6 +371,7 @@ export function App() {
       ? [
           { label: 'Next puzzle', icon: Plus, run: () => send({ type: 'puzzle', action: 'next' }), disabled: !s.puzzle?.ready },
           { label: 'Try this one again', icon: RotateCcw, run: () => send({ type: 'puzzle', action: 'retry' }), disabled: !s.puzzle || s.puzzle.status === 'idle' },
+          ...picture,
           'sep',
           { label: 'Settings…', icon: Gear, hint: 'Ctrl ,', run: () => setShowSettings(true) },
         ]
@@ -348,6 +379,7 @@ export function App() {
       ? [
           { label: 'Review content…', icon: ClipboardCheck, run: () => setShowContent(true) },
           { label: 'Next opening card', icon: Plus, run: () => send({ type: 'opening', action: 'next' }) },
+          ...picture,
           'sep',
           { label: 'Settings…', icon: Gear, hint: 'Ctrl ,', run: () => setShowSettings(true) },
         ]
@@ -355,10 +387,19 @@ export function App() {
       ? [
           { label: 'Next endgame', icon: Plus, run: () => send({ type: 'endgame', action: 'next' }), disabled: !s.endgame?.ready },
           { label: 'Play this one again', icon: RotateCcw, run: () => send({ type: 'endgame', action: 'retry' }), disabled: !s.endgame || s.endgame.status === 'idle' },
+          ...picture,
           'sep',
           { label: 'Settings…', icon: Gear, hint: 'Ctrl ,', run: () => setShowSettings(true) },
         ]
-      : s.mode === 'games'
+      : s.mode === 'lessons'
+      ? [
+          { label: 'Go through this one again', icon: RotateCcw, run: () => send({ type: 'lesson', action: 'open', id: s.lesson!.id!, again: true }), disabled: s.lesson?.id === undefined },
+          { label: 'Close the lesson', icon: Undo2, run: () => send({ type: 'lesson', action: 'close' }), disabled: !s.lesson || s.lesson.status === 'idle' },
+          ...picture,
+          'sep',
+          { label: 'Settings…', icon: Gear, hint: 'Ctrl ,', run: () => setShowSettings(true) },
+        ]
+      : s.mode === 'games' || s.mode === 'today'
       ? [
           { label: 'Fetch new games', icon: RefreshCw, run: () => send({ type: 'library', action: 'sync' }), disabled: !!s.library?.syncing || !s.library?.accounts.some((a) => a.user) },
           'sep',
@@ -368,11 +409,13 @@ export function App() {
         { label: 'New game: choose a bot', icon: Plus, run: () => send({ type: 'game', action: 'new' }), disabled: s.game?.status === 'idle' },
         { label: 'Take back my last move', icon: Undo2, run: () => send({ type: 'game', action: 'takeback' }), disabled: s.game?.status !== 'playing' },
         { label: 'Review the finished game with the coach', icon: Microscope, run: () => send({ type: 'game', action: 'analyse' }), disabled: s.game?.status !== 'over' },
+        ...picture,
         'sep',
         { label: 'Settings…', icon: Gear, hint: 'Ctrl ,', run: () => setShowSettings(true) },
       ];
 
   const toolbar = (
+    <>
     <header className="toolbar">
       <div className="brand">
         <Mark />
@@ -381,7 +424,7 @@ export function App() {
       <ModePicker s={s} />
       <div className="toolbar-status">
         {s.busy && (
-          <span className="busy" role="status">
+          <span className="busy" role="status" title={s.busy}>
             <i className="spinner" /> {s.busy}
           </span>
         )}
@@ -412,11 +455,15 @@ export function App() {
         </button>
       </div>
     </header>
+    <SessionBar s={s} />
+    </>
   );
   const overlays = (
     <>
       {showSettings && <SettingsWindow onClose={() => setShowSettings(false)} />}
       {showLoad && <LoadDialog onClose={() => setShowLoad(false)} />}
+      {playFrom && <PlayFromDialog s={s} node={playFrom} onClose={() => setPlayFrom(null)} />}
+      {showVideo && st.game && <VideoDialog key={st.game.id} s={s} onClose={() => setShowVideo(false)} />}
       {showStudies && <StudiesDialog onClose={() => setShowStudies(false)} />}
       {showContent && <ContentReviewDialog onClose={() => setShowContent(false)} />}
       {showReset && <ResetDialog moves={moveCount} customStart={customStart} onClose={() => setShowReset(false)} />}
@@ -459,6 +506,26 @@ export function App() {
     );
   }
 
+  if (s.mode === 'today') {
+    return (
+      <div className="app">
+        {toolbar}
+        <TodayTab s={s} />
+        {overlays}
+      </div>
+    );
+  }
+
+  if (s.mode === 'lessons') {
+    return (
+      <div className="app">
+        {toolbar}
+        <LessonsTab s={s} />
+        {overlays}
+      </div>
+    );
+  }
+
   if (s.mode === 'endgames') {
     return (
       <div className="app">
@@ -494,6 +561,7 @@ export function App() {
   const anim = onDemo && s.anim && s.anim.demo === st.demo!.id ? s.anim : null;
   const figurine = setting(s, 'display.notation', 'figurine') === 'figurine';
   const labelsOn = setting(s, 'display.moveLabels', true);
+  const icons: LabelIcons = setting<string>(s, 'display.labelIcons', 'raised') === 'flat' ? 'flat' : 'raised';
   const barOn = setting(s, 'display.evalBar', true);
   const numbersOn = setting(s, 'display.numbers', false);
 
@@ -503,8 +571,8 @@ export function App() {
   let boardNote: string | null = null;
   let gauge: Gauge | undefined = node.gauge;
   // the move that led to the position on the board, with the engine's label for it
-  let shown: { san: string; by: Color; to: string; judged?: Judged; alt?: boolean } | undefined;
-  if (node.san && node.to && node.parent) shown = { san: node.san, by: st.tree.nodes[node.parent]!.fen.split(' ')[1] === 'b' ? 'black' : 'white', to: node.to, judged: node.judged };
+  let shown: { san: string; by: Color; to: string; judged?: Judged; unsure?: boolean; alt?: boolean } | undefined;
+  if (node.san && node.to && node.parent) shown = { san: node.san, by: st.tree.nodes[node.parent]!.fen.split(' ')[1] === 'b' ? 'black' : 'white', to: node.to, judged: node.judged, unsure: node.unsure };
   if (s.peek) {
     fen = s.peek.fen;
     lastMove = [s.peek.from, s.peek.to];
@@ -525,7 +593,7 @@ export function App() {
   const shapes: Shape[] = s.peek ? [] : st.shapes.coach;
   const arrows = !s.peek && !onDemo && s.insight && s.insight.fen === fen ? s.insight.arrows : [];
   const held = !s.peek && !onDemo && s.insight?.fen === fen ? s.insight.held : undefined;
-  const badge = labelsOn && shown?.judged ? { square: shown.to, label: shown.judged.label } : undefined;
+  const badge = labelsOn && shown?.judged ? { square: shown.to, label: shown.judged.label, icons, tint: setting(s, 'display.labelSquares', true) } : undefined;
   // the move that should have been played, drawn in green when the move on the board was a slip (A19)
   const betterOn = labelsOn && setting(s, 'display.betterMoveArrow', true);
   const better = betterOn && shown?.judged && BAD_LABELS.has(shown.judged.label) ? shown.judged.bestAt : undefined;
@@ -533,6 +601,7 @@ export function App() {
   const yourTurn = (turnWhite ? 'white' : 'black') === st.orientation;
 
   return (
+    <LabelIconsContext.Provider value={icons}>
     <div className="app">
       {toolbar}
       <main className="layout">
@@ -545,6 +614,7 @@ export function App() {
                   Back to my moves
                 </button>
               </header>
+              {s.review?.replay && s.review.gameId === st.game?.id && <ReplayBar replay={s.review.replay} />}
               <div className="moves-scroll">
                 <DemoLines demo={st.demo!} anim={anim} figurine={figurine} labels={labelsOn} />
               </div>
@@ -554,6 +624,9 @@ export function App() {
               <header className="pane-head">
                 <h2>Moves</h2>
                 <div className="pane-tools">
+                  <button className="icon-btn plain" onClick={() => setPlayFrom(st.focus)} disabled={noPlayFrom} aria-label="Play from here" title="Play on from this position, against a bot or the coach">
+                    <Swords size={16} strokeWidth={1.9} />
+                  </button>
                   <button className="icon-btn plain" onClick={() => setShowLoad(true)} aria-label="Load PGN / FEN" title="Load a game or a position (PGN or FEN)">
                     <FolderOpen size={16} strokeWidth={1.9} />
                   </button>
@@ -586,6 +659,12 @@ export function App() {
                 onPromote={(id) => send({ type: 'promote', node: id })}
                 onDelete={(id) => send({ type: 'delete', node: id })}
               />
+              {/* what the file says about this move: it may be an engine's remark, so it waits for the owner's own review (D56) */}
+              {node.comment && s.review?.own?.state !== 'pending' && !held && (
+                <p className="move-comment" title="A comment from the game's file or the study, not from the coach">
+                  {node.comment}
+                </p>
+              )}
               {moveCount > 0 && labelsOn && (
                 <button className="btn quiet wide label-all" disabled={!!s.busy} onClick={() => send({ type: 'label_all' })} title="Have the engine label every move of this game, so the move list shows where it turned">
                   <Tags size={15} strokeWidth={1.9} aria-hidden="true" />
@@ -612,12 +691,13 @@ export function App() {
                   </span>
                   <span className="engine-words">
                     {l.verdict}
-                    {l.win !== undefined ? `, ${l.win}%` : ''}
+                    {l.win !== undefined && !l.verdict.includes('checkmate') ? `, ${l.win}%` : ''}
                   </span>
                 </div>
               ))}
             </section>
           )}
+          {!onDemo && s.tablebase && <TablebasePane view={s.tablebase} fen={node.fen} figurine={figurine} />}
           {!onDemo && s.explorer && <ExplorerPane view={s.explorer} fen={node.fen} turn={node.fen.split(' ')[1] === 'b' ? 'black' : 'white'} figurine={figurine} />}
           {/* the standing fair-play banner is gone from here at the owner's request (2026-11-15): it took the pane's
               room; the guard itself still refuses a position of a game in progress, and My games says what it needs */}
@@ -669,6 +749,8 @@ export function App() {
               ) : held ? (
                 // the engine is being kept quiet here (fair play, or the owner's own review): the reason takes the whole line
                 <span className="caption-held muted">{held}</span>
+              ) : labelsOn && shown?.unsure ? (
+                <NotSure san={shown.san} by={shown.by} figurine={figurine} />
               ) : labelsOn && shown && !s.peek ? (
                 <span className="muted">Checking the move…</span>
               ) : onDemo && !s.peek ? (
@@ -703,5 +785,6 @@ export function App() {
       </main>
       {overlays}
     </div>
+    </LabelIconsContext.Provider>
   );
 }

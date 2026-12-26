@@ -72,6 +72,10 @@ describe('studies (I6, J1)', () => {
     const broken = chaptersFromPgn('[Event "S: Good"]\n\n1. e4 *\n\n[Event "S: Bad"]\n\n1. e5 *', 'Mine');
     expect(broken.chapters.map((c) => c.name)).toEqual(['Good']);
     expect(broken.skipped[0]).toMatch(/^Bad: /);
+    // two games without headers are two chapters; words that hold no chess are none
+    expect(chaptersFromPgn('1. e4 e5 *\n\n1. d4 d5 *').chapters.map((c) => c.name)).toEqual(['Chapter 1', 'Chapter 2']);
+    expect(chaptersFromPgn('[White "a"]\n\n1. e4 *\n\n[White "b"]\n\n1. d4 *').chapters).toHaveLength(2);
+    expect(chaptersFromPgn('hello')).toMatchObject({ chapters: [], skipped: ['No chess moves were found in that text.'] });
   });
 });
 

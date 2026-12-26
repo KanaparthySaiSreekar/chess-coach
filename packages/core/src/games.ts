@@ -79,9 +79,10 @@ function mainline(tree: MoveTree): { moves: string[]; lastFen: string } {
 function readMoves(pgn: string): { ok: true; tree: MoveTree; moves: string[]; lastFen: string } | { ok: false; why: 'empty' | 'unreadable' | 'variant'; reason: string } {
   const r = importPgn(pgn);
   if (!r.ok) return { ok: false, why: 'unreadable', reason: r.reason };
+  if (r.cut) return { ok: false, why: 'unreadable', reason: `${r.illegal} is not a legal move there, so the game cannot be read to its end.` };
   if (r.tree.rootFen !== START_FEN) return { ok: false, why: 'variant', reason: 'This game does not start from the normal starting position.' };
   const { moves, lastFen } = mainline(r.tree);
-  if (!moves.length) return { ok: false, why: 'empty', reason: 'No moves were played in this game.' };
+  if (!moves.length) return { ok: false, why: 'empty', reason: /^\s*\[\w+\s+"/m.test(pgn) ? 'No moves were played in this game.' : 'No chess moves were found in that text.' };
   return { ok: true, tree: r.tree, moves, lastFen };
 }
 
@@ -315,6 +316,20 @@ function endingFromWords(termination: string | undefined, result: GameResult3, l
 }
 
 /**
+ * Moves of nobody's game: a study chapter (the app's own, or one from Lichess), or a board saved as PGN.
+ * Both say Result "*", as a game in progress does; but a study says it is one, and a saved board says that
+ * the players, the event and the site are unknown ("?"). A file that only leaves them out is refused (D119). A position of the owner's own running games is refused either way (D51).
+ */
+export function isAnalysis(headers: Record<string, string> = {}, pgn = ''): boolean {
+  const unset = (k: string) => !headers[k] || headers[k] === '?';
+  if (!unset('White') || !unset('Black')) return false;
+  const study = !unset('StudyName') || !unset('ChapterName') || /lichess\.org\/study\//.test(`${headers.Site} ${headers.ChapterURL}`);
+  // the file's own first headers: the same words in a comment, or in a second game, say nothing
+  const head = /^\s*(?:\[\w+\s+"(?:[^"\\]|\\.)*"\]\s*)+/.exec(pgn)?.[0] ?? '';
+  return study || (unset('Event') && unset('Site') && head.includes('[White "?"]') && head.includes('[Black "?"]'));
+}
+
+/**
  * A PGN the owner pasted or uploaded: one finished game of standard chess. `owners` are the
  * owner's names on the sites, to tell which side was theirs.
  */
@@ -351,7 +366,8 @@ export function fromPgn(text: string, owners: (string | undefined)[] = []): Impo
       you: whoIsOwner(white, black, owners),
       result,
       ending: endingFromWords(h.Termination, result, read.lastFen),
-      timeClass: tc.timeClass,
+      // "-" means a correspondence game only on Lichess; anywhere else it means no clock
+      timeClass: site !== 'lichess' && h.TimeControl?.trim() === '-' ? 'unknown' : tc.timeClass,
       timeControl: tc.text,
       rated: /\brated\b/i.test(h.Event ?? '') && !/\b(?:casual|unrated)\b/i.test(h.Event ?? ''),
       playedAt,
@@ -361,6 +377,11 @@ export function fromPgn(text: string, owners: (string | undefined)[] = []): Impo
       pgn: text.trim(),
     },
   };
+}
+
+/** A game played in this app, against a bot or the coach: its PGN names the other side so (`PlayController.pgn`). */
+export function playedHere(g: { site: GameSite; white: string; black: string }): boolean {
+  return g.site === 'pgn' && [g.white, g.black].includes('You') && [g.white, g.black].some((n) => /\(bot, \d+\)$/.test(n));
 }
 
 /** A game's address on one of the sites, from what the owner pasted. */

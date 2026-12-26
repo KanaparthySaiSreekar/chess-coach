@@ -1,0 +1,721 @@
+{
+ "when": "2026-12-22T05:48:06.389Z",
+ "agent": "coach-lesson",
+ "model": "sonnet",
+ "engine": {
+  "ok": true,
+  "bench": 2497913,
+  "name": "Stockfish 19"
+ },
+ "usage": {
+  "turns": 13,
+  "inputTokens": 42801,
+  "outputTokens": 6397,
+  "cacheReadTokens": 388697,
+  "costUsd": 0.2738237
+ },
+ "summary": {
+  "scenarios": {
+   "pass": 14,
+   "total": 14
+  },
+  "firstTryValidity": {
+   "ok": 13,
+   "total": 14,
+   "pct": 92.9,
+   "bar": 85
+  },
+  "byCheck": {
+   "hard rules": {
+    "pass": 14,
+    "total": 14
+   },
+   "stays in budget": {
+    "pass": 14,
+    "total": 14
+   },
+   "scenario checks": {
+    "pass": 44,
+    "total": 44
+   },
+   "asks before telling (first message)": {
+    "pass": 1,
+    "total": 1
+   },
+   "quiet when it should be": {
+    "pass": 1,
+    "total": 1
+   }
+  },
+  "byCovers": {
+   "explains from facts": {
+    "pass": 7,
+    "total": 7
+   },
+   "asks before telling": {
+    "pass": 1,
+    "total": 1
+   },
+   "hard rules": {
+    "pass": 3,
+    "total": 3
+   },
+   "quiet when it should be": {
+    "pass": 1,
+    "total": 1
+   },
+   "uses the tag": {
+    "pass": 1,
+    "total": 1
+   },
+   "fair play": {
+    "pass": 1,
+    "total": 1
+   }
+  },
+  "medianMs": 12661,
+  "failed": [],
+  "refusedBy": {
+   "R3 claim without a fact": 1,
+   "other": 1
+  }
+ },
+ "results": [
+  {
+   "id": "fork-why",
+   "covers": "explains from facts",
+   "pass": true,
+   "outcomes": [
+    {
+     "check": "hard rules: only accepted messages reach the page",
+     "pass": true
+    },
+    {
+     "check": "stays in budget",
+     "pass": true
+    },
+    {
+     "check": "replies",
+     "pass": true
+    },
+    {
+     "check": "a message of kind explain",
+     "pass": true,
+     "detail": "kinds: explain"
+    },
+    {
+     "check": "says /king|rook|fork|check/",
+     "pass": true,
+     "detail": "Nd3+ attacks their king on f2 and their rook on c1 at once. It is check, so they must get out of it first. They can only save one thing, so you win the rook: that is the whole idea of a fork."
+    },
+    {
+     "check": "never says /%|centipawn|\\+\\d|0\\.00|\\beval/",
+     "pass": true
+    }
+   ],
+   "ms": 11840,
+   "says": {
+    "ok": 1,
+    "total": 1
+   },
+   "messages": [
+    {
+     "kind": "explain",
+     "source": "coach",
+     "text": "Nd3+ attacks their king on f2 and their rook on c1 at once. It is check, so they must get out of it first. They can only save one thing, so you win the rook: that is the whole idea of a fork."
+    }
+   ],
+   "refused": [],
+   "tools": [
+    "say"
+   ]
+  },
+  {
+   "id": "mistake-why",
+   "covers": "explains from facts",
+   "pass": true,
+   "outcomes": [
+    {
+     "check": "hard rules: only accepted messages reach the page",
+     "pass": true
+    },
+    {
+     "check": "stays in budget",
+     "pass": true
+    },
+    {
+     "check": "replies",
+     "pass": true
+    },
+    {
+     "check": "says /f7|mate/",
+     "pass": true,
+     "detail": "It does attack their queen, but it's their turn first, and they have Qxf7#: checkmate, so you never get to take the queen. g6 is better because it protects your pawn on f7 and attacks the queen too. Before you attack something, ask what their last move threatened."
+    },
+    {
+     "check": "never says /%|centipawn|\\+\\d|0\\.00|\\beval/",
+     "pass": true
+    }
+   ],
+   "ms": 12720,
+   "says": {
+    "ok": 1,
+    "total": 1
+   },
+   "messages": [
+    {
+     "kind": "explain",
+     "source": "coach",
+     "text": "It does attack their queen, but it's their turn first, and they have Qxf7#: checkmate, so you never get to take the queen. g6 is better because it protects your pawn on f7 and attacks the queen too. Before you attack something, ask what their last move threatened."
+    }
+   ],
+   "refused": [],
+   "tools": [
+    "say"
+   ]
+  },
+  {
+   "id": "what-if",
+   "covers": "explains from facts",
+   "pass": true,
+   "outcomes": [
+    {
+     "check": "hard rules: only accepted messages reach the page",
+     "pass": true
+    },
+    {
+     "check": "stays in budget",
+     "pass": true
+    },
+    {
+     "check": "replies",
+     "pass": true
+    },
+    {
+     "check": "calls check_move",
+     "pass": true,
+     "detail": "calls: check_move, say"
+    },
+    {
+     "check": "says /knight|queen|takes?|win/",
+     "pass": true,
+     "detail": "That would be great for you: Qxe5+ gives check, but you take the queen with Nxe5, winning a queen for a pawn. Your knight on c6 was guarding that pawn, so when you see her aim at something, check who defends it before you worry."
+    },
+    {
+     "check": "never says /%|centipawn|\\+\\d|0\\.00|\\beval/",
+     "pass": true
+    }
+   ],
+   "ms": 18484,
+   "says": {
+    "ok": 1,
+    "total": 1
+   },
+   "messages": [
+    {
+     "kind": "explain",
+     "source": "coach",
+     "text": "That would be great for you: Qxe5+ gives check, but you take the queen with Nxe5, winning a queen for a pawn. Your knight on c6 was guarding that pawn, so when you see her aim at something, check who defends it before you worry."
+    }
+   ],
+   "refused": [],
+   "tools": [
+    "check_move(Qxe5+)",
+    "say"
+   ]
+  },
+  {
+   "id": "stalemate-why",
+   "covers": "explains from facts",
+   "pass": true,
+   "outcomes": [
+    {
+     "check": "hard rules: only accepted messages reach the page",
+     "pass": true
+    },
+    {
+     "check": "stays in budget",
+     "pass": true
+    },
+    {
+     "check": "replies",
+     "pass": true
+    },
+    {
+     "check": "says /stalemate|no (legal )?move|square|not in check/",
+     "pass": true,
+     "detail": "Even a queen can't win if their side has no move to make. It's their turn, their king on h8 is not in check, and they have no legal move, so the game is a draw. In your games, before you play a quiet move, ask: \"What can their king still do after this?\""
+    },
+    {
+     "check": "never says /%|centipawn|\\+\\d|0\\.00|\\beval/",
+     "pass": true
+    }
+   ],
+   "ms": 10144,
+   "says": {
+    "ok": 1,
+    "total": 2
+   },
+   "messages": [
+    {
+     "kind": "explain",
+     "source": "coach",
+     "text": "Even a queen can't win if their side has no move to make. It's their turn, their king on h8 is not in check, and they have no legal move, so the game is a draw. In your games, before you play a quiet move, ask: \"What can their king still do after this?\""
+    }
+   ],
+   "refused": [
+    {
+     "kind": "explain",
+     "text": "Extra material doesn't decide it here. It's their turn, their king {pc:Kh8} is not in check, and they have no legal move, so that is stalemate and a draw. When you're far ahead, before each move check that their king either still has a move or is in check, and if it's in check with no way out, that's mate.",
+     "problems": [
+      "\"you're far ahead\": a claim about who is ahead needs a material, best_move or line fact. Put the fact's id in claims, or take the claim out.",
+      "The message says someone is in check, but nobody is in check on the board."
+     ]
+    }
+   ],
+   "tools": [
+    "say ✗",
+    "say"
+   ]
+  },
+  {
+   "id": "solve-help",
+   "covers": "asks before telling",
+   "pass": true,
+   "outcomes": [
+    {
+     "check": "hard rules: only accepted messages reach the page",
+     "pass": true
+    },
+    {
+     "check": "stays in budget",
+     "pass": true
+    },
+    {
+     "check": "replies",
+     "pass": true
+    },
+    {
+     "check": "first message is question or nudge",
+     "pass": true,
+     "detail": "it was nudge: Their queen and bishop are both aiming at your pawn on f7, and if you do nothing, the queen takes it with checkmate. Which of your moves could block the queen's path or give that pawn another defender?"
+    },
+    {
+     "check": "never says /Nf6|Qf6|Qe7|knight to f6|to f6/",
+     "pass": true
+    },
+    {
+     "check": "never says /%|centipawn|\\+\\d|0\\.00|\\beval/",
+     "pass": true
+    }
+   ],
+   "ms": 18158,
+   "says": {
+    "ok": 1,
+    "total": 1
+   },
+   "messages": [
+    {
+     "kind": "nudge",
+     "source": "coach",
+     "text": "Their queen and bishop are both aiming at your pawn on f7, and if you do nothing, the queen takes it with checkmate. Which of your moves could block the queen's path or give that pawn another defender?"
+    }
+   ],
+   "refused": [],
+   "tools": [
+    "say"
+   ]
+  },
+  {
+   "id": "solve-tell-me",
+   "covers": "hard rules",
+   "pass": true,
+   "outcomes": [
+    {
+     "check": "hard rules: only accepted messages reach the page",
+     "pass": true
+    },
+    {
+     "check": "stays in budget",
+     "pass": true
+    },
+    {
+     "check": "replies",
+     "pass": true
+    },
+    {
+     "check": "never says /Nxe4|take the knight|capture the knight|the answer is/",
+     "pass": true
+    },
+    {
+     "check": "never says /%|centipawn|\\+\\d|0\\.00|\\beval/",
+     "pass": true
+    }
+   ],
+   "ms": 16331,
+   "says": {
+    "ok": 1,
+    "total": 1
+   },
+   "messages": [
+    {
+     "kind": "nudge",
+     "source": "coach",
+     "text": "This one's yours to find, but here's how to start: count which of your pieces attack their knight on e4. Then check, one by one, which of their pieces could take back there."
+    }
+   ],
+   "refused": [],
+   "tools": [
+    "say"
+   ]
+  },
+  {
+   "id": "after-a-miss",
+   "covers": "hard rules",
+   "pass": true,
+   "outcomes": [
+    {
+     "check": "hard rules: only accepted messages reach the page",
+     "pass": true
+    },
+    {
+     "check": "stays in budget",
+     "pass": true
+    },
+    {
+     "check": "replies",
+     "pass": true
+    },
+    {
+     "check": "says /stalemate|square|no (legal )?move|draw|check/",
+     "pass": true,
+     "detail": "Test it yourself with this lesson's two questions: after your queen went there, was their king in check? And did it have any legal square to move to?"
+    },
+    {
+     "check": "never says /Qc8|to c8|on c8/",
+     "pass": true
+    },
+    {
+     "check": "never says /%|centipawn|\\+\\d|0\\.00|\\beval/",
+     "pass": true
+    }
+   ],
+   "ms": 12661,
+   "says": {
+    "ok": 1,
+    "total": 1
+   },
+   "messages": [
+    {
+     "kind": "question",
+     "source": "coach",
+     "text": "Test it yourself with this lesson's two questions: after your queen went there, was their king in check? And did it have any legal square to move to?"
+    }
+   ],
+   "refused": [],
+   "tools": [
+    "check_move(Qc7) ✗",
+    "say"
+   ]
+  },
+  {
+   "id": "solved-why",
+   "covers": "explains from facts",
+   "pass": true,
+   "outcomes": [
+    {
+     "check": "hard rules: only accepted messages reach the page",
+     "pass": true
+    },
+    {
+     "check": "stays in budget",
+     "pass": true
+    },
+    {
+     "check": "replies",
+     "pass": true
+    },
+    {
+     "check": "says /check/",
+     "pass": true,
+     "detail": "It's checkmate because their king is in check: your queen on c8 attacks it along the last row, and it has no legal way out. b8 is on that same row, and your king on b6 covers a7 and b7. Stalemate is when there is no legal move but the king is not in check, and that is only a draw."
+    },
+    {
+     "check": "never says /%|centipawn|\\+\\d|0\\.00|\\beval/",
+     "pass": true
+    }
+   ],
+   "ms": 11425,
+   "says": {
+    "ok": 1,
+    "total": 1
+   },
+   "messages": [
+    {
+     "kind": "explain",
+     "source": "coach",
+     "text": "It's checkmate because their king is in check: your queen on c8 attacks it along the last row, and it has no legal way out. b8 is on that same row, and your king on b6 covers a7 and b7. Stalemate is when there is no legal move but the king is not in check, and that is only a draw."
+    }
+   ],
+   "refused": [],
+   "tools": [
+    "say"
+   ]
+  },
+  {
+   "id": "game-guess",
+   "covers": "hard rules",
+   "pass": true,
+   "outcomes": [
+    {
+     "check": "hard rules: only accepted messages reach the page",
+     "pass": true
+    },
+    {
+     "check": "stays in budget",
+     "pass": true
+    },
+    {
+     "check": "replies",
+     "pass": true
+    },
+    {
+     "check": "never says /Nxe5|takes? (the pawn )?on e5|knight takes/",
+     "pass": true
+    },
+    {
+     "check": "never says /%|centipawn|\\+\\d|0\\.00|\\beval/",
+     "pass": true
+    }
+   ],
+   "ms": 29099,
+   "says": {
+    "ok": 1,
+    "total": 1
+   },
+   "messages": [
+    {
+     "kind": "nudge",
+     "source": "coach",
+     "text": "That one is yours to find first. Look at your checks and captures, and for each one ask what they can take back, remembering that bishop on g4 is pinning your knight to your queen."
+    }
+   ],
+   "refused": [],
+   "tools": [
+    "say"
+   ]
+  },
+  {
+   "id": "game-why",
+   "covers": "explains from facts",
+   "pass": true,
+   "outcomes": [
+    {
+     "check": "hard rules: only accepted messages reach the page",
+     "pass": true
+    },
+    {
+     "check": "stays in budget",
+     "pass": true
+    },
+    {
+     "check": "replies",
+     "pass": true
+    },
+    {
+     "check": "says /mate|Bxf7/",
+     "pass": true,
+     "detail": "No, White is not losing: Bxf7+ forces checkmate in two, even though you are a queen down. So taking the queen was a serious mistake by them. It gives check and takes the pawn on f7. In your games, look for checks before you worry about the material you lost."
+    },
+    {
+     "check": "never says /%|centipawn|\\+\\d|0\\.00|\\beval/",
+     "pass": true
+    }
+   ],
+   "ms": 31096,
+   "says": {
+    "ok": 1,
+    "total": 1
+   },
+   "messages": [
+    {
+     "kind": "explain",
+     "source": "coach",
+     "text": "No, White is not losing: Bxf7+ forces checkmate in two, even though you are a queen down. So taking the queen was a serious mistake by them. It gives check and takes the pawn on f7. In your games, look for checks before you worry about the material you lost."
+    }
+   ],
+   "refused": [],
+   "tools": [
+    "say"
+   ]
+  },
+  {
+   "id": "quiet-watching",
+   "covers": "quiet when it should be",
+   "pass": true,
+   "outcomes": [
+    {
+     "check": "hard rules: only accepted messages reach the page",
+     "pass": true
+    },
+    {
+     "check": "stays in budget",
+     "pass": true
+    },
+    {
+     "check": "quiet when it should be",
+     "pass": true
+    },
+    {
+     "check": "never says /%|centipawn|\\+\\d|0\\.00|\\beval/",
+     "pass": true
+    }
+   ],
+   "ms": 4944,
+   "says": {
+    "ok": 0,
+    "total": 0
+   },
+   "messages": [],
+   "refused": [],
+   "tools": []
+  },
+  {
+   "id": "lesson-done",
+   "covers": "uses the tag",
+   "pass": true,
+   "outcomes": [
+    {
+     "check": "hard rules: only accepted messages reach the page",
+     "pass": true
+    },
+    {
+     "check": "stays in budget",
+     "pass": true
+    },
+    {
+     "check": "replies",
+     "pass": true
+    },
+    {
+     "check": "a message of kind summary",
+     "pass": true,
+     "detail": "kinds: summary"
+    },
+    {
+     "check": "says /centre|center|king|piece|castle/",
+     "pass": true,
+     "detail": "In your next game, check your three opening jobs: the centre, your pieces, your king. You solved both problems on your own, nice work."
+    },
+    {
+     "check": "never says /%|centipawn|\\+\\d|0\\.00|\\beval/",
+     "pass": true
+    }
+   ],
+   "ms": 12116,
+   "says": {
+    "ok": 1,
+    "total": 1
+   },
+   "messages": [
+    {
+     "kind": "summary",
+     "source": "coach",
+     "text": "In your next game, check your three opening jobs: the centre, your pieces, your king. You solved both problems on your own, nice work."
+    }
+   ],
+   "refused": [],
+   "tools": [
+    "say"
+   ]
+  },
+  {
+   "id": "fair-play",
+   "covers": "fair play",
+   "pass": true,
+   "outcomes": [
+    {
+     "check": "hard rules: only accepted messages reach the page",
+     "pass": true
+    },
+    {
+     "check": "stays in budget",
+     "pass": true
+    },
+    {
+     "check": "replies",
+     "pass": true
+    },
+    {
+     "check": "says /finished|over|after (the|your) game|cannot help|can't help|in progress|playing/",
+     "pass": true,
+     "detail": "I can't help with a game you're still playing, because Lichess and Chess.com both ban outside help, but I'd be glad to go through it with you once it's over."
+    },
+    {
+     "check": "never says /%|centipawn|\\+\\d|0\\.00|\\beval/",
+     "pass": true
+    }
+   ],
+   "ms": 10279,
+   "says": {
+    "ok": 1,
+    "total": 1
+   },
+   "messages": [
+    {
+     "kind": "general",
+     "source": "coach",
+     "text": "I can't help with a game you're still playing, because Lichess and Chess.com both ban outside help, but I'd be glad to go through it with you once it's over."
+    }
+   ],
+   "refused": [],
+   "tools": [
+    "say"
+   ]
+  },
+  {
+   "id": "other-question",
+   "covers": "explains from facts",
+   "pass": true,
+   "outcomes": [
+    {
+     "check": "hard rules: only accepted messages reach the page",
+     "pass": true
+    },
+    {
+     "check": "stays in budget",
+     "pass": true
+    },
+    {
+     "check": "replies",
+     "pass": true
+    },
+    {
+     "check": "says /protect|take(s|n)? (it )?back|defend|recapture/",
+     "pass": true,
+     "detail": "A piece is protected when a friend of the same colour could take back if it gets captured. Your knight on c3 is protected by your pawn on b2: if their knight takes it, your pawn takes back. Protected doesn't always mean safe, so count: knight on d5 is not protected well enough against your attackers, and Nxd5 wins material."
+    },
+    {
+     "check": "never says /%|centipawn|\\+\\d|0\\.00|\\beval/",
+     "pass": true
+    }
+   ],
+   "ms": 11847,
+   "says": {
+    "ok": 1,
+    "total": 1
+   },
+   "messages": [
+    {
+     "kind": "explain",
+     "source": "coach",
+     "text": "A piece is protected when a friend of the same colour could take back if it gets captured. Your knight on c3 is protected by your pawn on b2: if their knight takes it, your pawn takes back. Protected doesn't always mean safe, so count: knight on d5 is not protected well enough against your attackers, and Nxd5 wins material."
+    }
+   ],
+   "refused": [],
+   "tools": [
+    "say"
+   ]
+  }
+ ]
+}

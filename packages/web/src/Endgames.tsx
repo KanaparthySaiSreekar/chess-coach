@@ -7,9 +7,10 @@ import { Check, Flag, Lightbulb, MessageCircleQuestion, RotateCcw, Shuffle, Skip
 import type { Color, EndgameView } from '@chess-coach/core';
 import { Board } from './Board.tsx';
 import { Message } from './CoachPanel.tsx';
+import { CoachSwitch } from './OpeningCoach.tsx';
 import { coachOn } from './Puzzles.tsx';
 import { San } from './San.tsx';
-import { send, setting, type Store } from './store.ts';
+import { ofThisGo, send, setting, type Store } from './store.ts';
 
 const side = (c: Color) => (c === 'white' ? 'White' : 'Black');
 const GOAL: Record<EndgameView['ladder'][number]['positions'][number]['goal'], string> = { mate: 'mate', promote: 'queen', draw: 'hold' };
@@ -67,7 +68,7 @@ export function EndgamesTab({ s }: { s: Store }) {
   const topic = v.position ? v.ladder.find((t) => (v.position!.random ? t.random === v.position!.random : t.positions.some((p) => p.id === v.id))) : undefined;
   const coach = coachOn(s);
   const thinking = coach && (s.status?.state === 'thinking' || s.status?.state === 'retrying');
-  const said = v.id === undefined ? [] : s.thread.filter((m) => m.drill === v.id);
+  const said = s.thread.filter(ofThisGo(v));
 
   return (
     <main className="layout play puzzles endgames-tab">
@@ -150,6 +151,12 @@ export function EndgamesTab({ s }: { s: Store }) {
                 {v.position.goal === 'draw' ? `Hold for ${v.movesLeft} more ${v.movesLeft === 1 ? 'move' : 'moves'}` : `${v.movesLeft} of your moves left`}
               </p>
             )}
+            {playing && v.note && <p className="muted">{v.note}</p>}
+            {playing && v.warning && (
+              <div className="puzzle-says" aria-live="polite">
+                {v.warning.text}
+              </div>
+            )}
             {over && (
               <>
                 <div className={`puzzle-says ${good ? 'good' : 'wrong'}`} aria-live="polite">
@@ -162,7 +169,8 @@ export function EndgamesTab({ s }: { s: Store }) {
                 )}
               </>
             )}
-            {coach && (said.length > 0 || thinking) && (
+            <CoachSwitch s={s} />
+            {coach && said.length > 0 && (
               <div className="drill-coach">
                 {said.length > 0 && (
                   <div className="drill-thread" aria-live="polite">
@@ -171,7 +179,6 @@ export function EndgamesTab({ s }: { s: Store }) {
                     ))}
                   </div>
                 )}
-                {thinking && <p className="muted drill-thinking">The coach is thinking…</p>}
               </div>
             )}
             <div className="play-actions puzzle-actions">

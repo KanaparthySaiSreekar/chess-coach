@@ -1,6 +1,6 @@
-// "Play a bot" (features A5, F4, F9): the roster of human-like opponents, and the game itself.
-// While a game is being played nothing from the engine is on the screen and the coach is quiet:
-// the owner thinks for themselves. Afterwards the game goes to the analysis board in one click.
+// "Play" (features A5, F4, F9, F10): the coach, the roster of human-like opponents, and the game itself.
+// Against a bot nothing from the engine is on the screen and the coach is quiet:
+// the owner thinks for themselves. Against the coach it teaches beside the board (F10). Afterwards the game goes to the analysis board in one click.
 
 import { useEffect, useState } from 'react';
 import { Flag, Handshake, Microscope, Plus, Repeat2, Undo2 } from 'lucide-react';
@@ -8,9 +8,11 @@ import { TIME_CONTROLS, clockLeft, clockText, type BotView, type BotsView, type 
 import { Board } from './Board.tsx';
 import { MoveList } from './MoveList.tsx';
 import { PieceBox } from './San.tsx';
-import { playTick, send, setting, useStore, type Store } from './store.ts';
+import { playTick, send, setting, toast, useStore, type Store } from './store.ts';
 import { Message } from './CoachPanel.tsx';
-import { Segmented, Transport } from './ui.tsx';
+import { Mark, Segmented, Transport } from './ui.tsx';
+import { BoardCoach, CoachSwitch } from './OpeningCoach.tsx';
+import { ownerTyped } from './audio.ts';
 import { MaterialStrip } from './Material.tsx';
 
 type Side = 'white' | 'black' | 'random';
@@ -22,6 +24,24 @@ function mainEnd(game: GameView): string {
   return cur.id;
 }
 
+/** How a game played on from a position (F11) says where it began: "12...Nf6", or nothing for a set-up position. */
+function startMove(game: GameView): string | null {
+  let node = game.tree.nodes[game.tree.root]!;
+  let before = node;
+  for (let i = 0; i < (game.from?.ply ?? 0); i++) {
+    before = node;
+    const next = node.children[0] && game.tree.nodes[node.children[0]];
+    if (!next) return null;
+    node = next;
+  }
+  if (!node.san) return null;
+  const [, turn, , , , number] = before.fen.split(' ');
+  return `${number}${turn === 'b' ? '...' : '.'} ${node.san}`;
+}
+
+/** Moves made in this game itself: what can be taken back. */
+const movesMade = (game: GameView) => Object.keys(game.tree.nodes).length - 1 - (game.from?.ply ?? 0);
+
 /** The opponent's face: a pawn on a light square. */
 function BotFace() {
   return (
@@ -31,6 +51,9 @@ function BotFace() {
   );
 }
 
+/** The setup choice that is the coach itself (F10), beside the bots and the mini-games. */
+const COACH = 'coach';
+
 function Picker({ bots, picked, onPick }: { bots: BotsView; picked: string; onPick: (id: string) => void }) {
   const bands = [...new Set(bots.bots.map((b) => b.band))];
   return (
@@ -39,6 +62,12 @@ function Picker({ bots, picked, onPick }: { bots: BotsView; picked: string; onPi
         <h2>Choose an opponent</h2>
       </header>
       <div className="bots-scroll">
+        {bots.coach && (
+          <button className={`mini coach-pick${picked === COACH ? ' picked' : ''}`} aria-pressed={picked === COACH} onClick={() => onPick(COACH)}>
+            <span className="bot-name">The coach</span>
+            <span className="muted">Teaches you while you play; chat any time</span>
+          </button>
+        )}
         {bands.map((band) => (
           <div key={band} className="bot-band">
             <h3 className="bot-band-name">{band}</h3>
@@ -114,6 +143,91 @@ function Clock({ clock, side, mine }: { clock: GameClock; side: Color; mine: boo
   );
 }
 
+/** Which side the owner plays. */
+function SideField({ side, setSide }: { side: Side; setSide: (s: Side) => void }) {
+  return (
+    <div className="field">
+      <span className="field-label">You play</span>
+      <Segmented
+        label="Your colour"
+        value={side}
+        onChange={setSide}
+        options={[
+          { value: 'white', label: 'White' },
+          { value: 'black', label: 'Black' },
+          { value: 'random', label: 'Random' },
+        ]}
+      />
+    </div>
+  );
+}
+
+function ClockField({ control }: { control: { id: string } }) {
+  return (
+    <div className="field">
+      <span className="field-label">Clock</span>
+      <div className="chips time-controls" role="group" aria-label="Clock">
+        {TIME_CONTROLS.map((t) => (
+          <button key={t.id} className={`chip${t.id === control.id ? ' on' : ''}`} aria-pressed={t.id === control.id} onClick={() => send({ type: 'setting', key: 'play.timeControl', value: t.id })}>
+            {t.label}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+/** A game against the coach (F10): its strength, how much it talks, and Play. */
+function CoachSetup({ s, bots, side, setSide, time }: { s: Store; bots: BotsView; side: Side; setSide: (x: Side) => void; time: string }) {
+  const control = TIME_CONTROLS.find((t) => t.id === time) ?? TIME_CONTROLS[0]!;
+  const level = setting(s, 'play.coachLevel', 'auto');
+  const levels = s.settings.find((x) => x.key === 'play.coachLevel')?.options ?? ['auto'];
+  return (
+    <aside className="pane pane-right play-side">
+      <div className="bot-card">
+        <Mark className="avatar" />
+        <div>
+          <div className="bot-card-name">The coach</div>
+          <div className="muted">Plays and teaches</div>
+        </div>
+      </div>
+      <p className="bot-about">A full game with the coach on the other side. It talks you through it, you can ask anything in the chat, and the Hint button helps one step at a time.</p>
+      <SideField side={side} setSide={setSide} />
+      <label className="practice-field">
+        <span className="field-label">How strong the coach plays</span>
+        <select value={level} onChange={(e) => send({ type: 'setting', key: 'play.coachLevel', value: e.target.value })}>
+          {levels.map((l) => (
+            <option key={l} value={l}>
+              {l === 'auto' ? `At my level${level === 'auto' && bots.coach ? ` (about ${bots.coach.elo})` : ''}` : `About ${l}`}
+            </option>
+          ))}
+        </select>
+      </label>
+      <div className="practice-field">
+        <span className="field-label">The coach speaks</span>
+        <Segmented
+          className="wide"
+          label="When the coach speaks"
+          value={setting(s, 'play.coachTalks', 'every_move')}
+          onChange={(x) => send({ type: 'setting', key: 'play.coachTalks', value: x })}
+          options={[
+            { value: 'every_move', label: 'Every move' },
+            { value: 'key_moments', label: 'Key moments' },
+            { value: 'silent', label: 'When asked' },
+          ]}
+        />
+      </div>
+      <ClockField control={control} />
+      <button className="btn primary big" onClick={() => send({ type: 'game', action: 'coach', color: side, time: control.time })}>
+        Play the coach
+      </button>
+      {bots.state === 'starting' && <p className="play-note">Getting ready… (a few seconds, the first time)</p>}
+      {bots.state === 'error' && <p className="play-note error">The coach cannot move yet: {bots.problem}</p>}
+      <p className="play-foot muted">The moves come from Maia-3, which plays the way real people of that rating do, mistakes included. Every hint is checked by Stockfish. Help you take is counted.</p>
+    </aside>
+  );
+}
+
 function Setup({ bots, bot, side, setSide, time }: { bots: BotsView; bot: BotView | undefined; side: Side; setSide: (s: Side) => void; time: string }) {
   const control = TIME_CONTROLS.find((t) => t.id === time) ?? TIME_CONTROLS[0]!;
   return (
@@ -131,29 +245,8 @@ function Setup({ bots, bot, side, setSide, time }: { bots: BotsView; bot: BotVie
           </div>
           <p className="bot-about">{bot.about}</p>
           {bots.suggested === bot.id && <p className="bot-why">Suggested from your results so far: two wins in three games move you up a step, three losses in a row move you down.</p>}
-          <div className="field">
-            <span className="field-label">You play</span>
-            <Segmented
-              label="Your colour"
-              value={side}
-              onChange={setSide}
-              options={[
-                { value: 'white', label: 'White' },
-                { value: 'black', label: 'Black' },
-                { value: 'random', label: 'Random' },
-              ]}
-            />
-          </div>
-          <div className="field">
-            <span className="field-label">Clock</span>
-            <div className="chips time-controls" role="group" aria-label="Clock">
-              {TIME_CONTROLS.map((t) => (
-                <button key={t.id} className={`chip${t.id === control.id ? ' on' : ''}`} aria-pressed={t.id === control.id} onClick={() => send({ type: 'setting', key: 'play.timeControl', value: t.id })}>
-                  {t.label}
-                </button>
-              ))}
-            </div>
-          </div>
+          <SideField side={side} setSide={setSide} />
+          <ClockField control={control} />
           <button className="btn primary big" onClick={() => send({ type: 'game', action: 'start', bot: bot.id, color: side, time: control.time })}>
             Play {bot.name}
           </button>
@@ -186,7 +279,35 @@ function Setup({ bots, bot, side, setSide, time }: { bots: BotsView; bot: BotVie
   );
 }
 
-function GameSide({ game, atEnd }: { game: GameView; atEnd: boolean }) {
+/** The chat beside a game against the coach (F10): everything it said, the quick replies, and the box to type in. */
+function GameChat({ s, game }: { s: Store; game: GameView }) {
+  const playing = game.status === 'playing';
+  const yourTurn = playing && !game.thinking;
+  const help = (what: 'hint' | 'tell' | 'why') => {
+    ownerTyped();
+    send({ type: 'game', action: 'help', what });
+  };
+  const steps = game.help?.level ?? 0;
+  const top = setting<'ladder' | 'never'>(s, 'play.coachAnswers', 'ladder') === 'never' ? 2 : 3;
+  const chips = playing && (
+    <div className="chips" role="group" aria-label="Quick replies">
+      <button className="chip" disabled={!yourTurn || steps >= top} onClick={() => help('hint')} title="One step at a time: a question, then a nudge, then the move. Counted.">
+        {steps ? 'Another hint' : 'Hint'}
+      </button>
+      {top === 3 && (
+        <button className="chip" disabled={!yourTurn || steps >= 3} onClick={() => help('tell')} title="Show me the move and the reason. Counted.">
+          Just tell me
+        </button>
+      )}
+      <button className="chip" disabled={movesMade(game) < 1} onClick={() => help('why')} title="Why the coach's last move, and how yours was">
+        Why?
+      </button>
+    </div>
+  );
+  return <BoardCoach s={s} shows="this game" thread={(m) => m.spar !== undefined && m.spar === game.gameNo} suggestions={playing ? ['What are you threatening?', 'What should I think about here?'] : []} chips={chips || undefined} />;
+}
+
+function GameSide({ s, game, atEnd }: { s: Store; game: GameView; atEnd: boolean }) {
   const [confirmResign, setConfirmResign] = useState(false);
   useEffect(() => setConfirmResign(false), [game.status]);
   const bot = game.bot!;
@@ -195,13 +316,13 @@ function GameSide({ game, atEnd }: { game: GameView; atEnd: boolean }) {
   const drew = over && !game.result?.winner;
   const them: Color = game.you === 'white' ? 'black' : 'white';
   return (
-    <aside className="pane pane-right play-side">
+    <aside className={`pane pane-right play-side${game.coached ? ' coached' : ''}`}>
       <div className="bot-card">
-        <BotFace />
+        {game.coached ? <Mark className="avatar" /> : <BotFace />}
         <div>
           <div className="bot-card-name">{bot.name}</div>
           <div className="muted">
-            Rated {bot.elo}, plays {game.you === 'white' ? 'Black' : 'White'}
+            {game.coached ? `About ${bot.elo}` : `Rated ${bot.elo}`}, plays {game.you === 'white' ? 'Black' : 'White'}
           </div>
         </div>
         {game.clock && <Clock clock={game.clock} side={them} mine={false} />}
@@ -211,6 +332,7 @@ function GameSide({ game, atEnd }: { game: GameView; atEnd: boolean }) {
           <strong>{game.mini.name}.</strong> {game.mini.goal}
         </p>
       )}
+      {game.from && <p className="bot-why">{startMove(game) ? `Played on from ${startMove(game)}. The moves before it are in the list.` : 'Played on from a position you set up.'}</p>}
       {game.clock && (
         <div className="your-clock">
           <span className="muted">Your time</span>
@@ -252,7 +374,7 @@ function GameSide({ game, atEnd }: { game: GameView; atEnd: boolean }) {
         </div>
       )}
 
-      <SparCoach game={game} />
+      {!game.coached && <SparCoach game={game} />}
 
       {!over && game.offer && !game.thinking && (
         <div className="undo-offer" role="status">
@@ -282,20 +404,31 @@ function GameSide({ game, atEnd }: { game: GameView; atEnd: boolean }) {
               <Repeat2 size={15} strokeWidth={1.9} aria-hidden="true" />
               Play it again
             </button>
+          ) : game.from ? (
+            <>
+              <button className="btn" onClick={() => send({ type: 'game', action: 'again' })} title="The same position, side and opponent">
+                <Repeat2 size={15} strokeWidth={1.9} aria-hidden="true" />
+                Try it again from there
+              </button>
+              <button className="btn" onClick={() => send({ type: 'mode', mode: 'analysis' })}>
+                <Undo2 size={15} strokeWidth={1.9} aria-hidden="true" />
+                Back to the analysis board
+              </button>
+            </>
           ) : (
-            <button className="btn" onClick={() => send({ type: 'game', action: 'start', bot: bot.id, color: game.you === 'white' ? 'black' : 'white', time: game.time ?? null })}>
+            <button className="btn" onClick={() => send(game.coached ? { type: 'game', action: 'coach', color: game.you === 'white' ? 'black' : 'white', time: game.time ?? null } : { type: 'game', action: 'start', bot: bot.id, color: game.you === 'white' ? 'black' : 'white', time: game.time ?? null })}>
               <Repeat2 size={15} strokeWidth={1.9} aria-hidden="true" />
               Rematch (switch sides)
             </button>
           )}
           <button className="btn" onClick={() => send({ type: 'game', action: 'new' })}>
             <Plus size={15} strokeWidth={1.9} aria-hidden="true" />
-            Choose another bot
+            {game.coached ? 'Choose an opponent' : 'Choose another bot'}
           </button>
         </div>
       ) : (
         <div className="play-actions">
-          <button className="btn" onClick={() => send({ type: 'game', action: 'takeback' })} disabled={Object.keys(game.tree.nodes).length < 2} title="Take your last move back. Counted, so you can see how often you needed it.">
+          <button className="btn" onClick={() => send({ type: 'game', action: 'takeback' })} disabled={movesMade(game) < 1} title="Take your last move back. Counted, so you can see how often you needed it.">
             <Undo2 size={15} strokeWidth={1.9} aria-hidden="true" />
             Take back{game.takebacks ? ` (${game.takebacks} used)` : ''}
           </button>
@@ -322,7 +455,9 @@ function GameSide({ game, atEnd }: { game: GameView; atEnd: boolean }) {
         </div>
       )}
 
-      {!over && (
+      {game.coached && <GameChat s={s} game={game} />}
+
+      {!over && !game.coached && (
         <p className="play-note">
           While you play, the eval bar, the arrows, the move labels and the coach stay off: this is your thinking time. The one exception is the offer to take back a serious mistake, which you can switch off in Settings. Review the game afterwards and the coach goes through it with you.
         </p>
@@ -335,12 +470,15 @@ function GameSide({ game, atEnd }: { game: GameView; atEnd: boolean }) {
 function SparCoach({ game }: { game: GameView }) {
   const s = useStore();
   const on = !!s.status && s.status.state !== 'off' && s.status.state !== 'error';
-  if (!on || game.gameNo === undefined) return null;
+  if (game.gameNo === undefined) return null;
+  // a finished game is gone through with the coach from its own button
+  if (!on) return game.status === 'playing' ? <CoachSwitch s={s} /> : null;
   const messages = s.thread.filter((m) => m.spar === game.gameNo);
   const thinking = s.status?.state === 'thinking' || s.status?.state === 'retrying';
   const yourTurn = game.status === 'playing' && !game.thinking;
   return (
     <div className="drill-coach">
+      <CoachSwitch s={s} />
       {messages.length > 0 && (
         <div className="drill-thread" aria-live="polite">
           {messages.slice(-3).map((m) => (
@@ -357,16 +495,17 @@ function SparCoach({ game }: { game: GameView }) {
   );
 }
 
-/** The whole "Play a bot" screen: three panes, like the analysis board. */
+/** The whole "Play" screen: three panes, like the analysis board. */
 export function PlayView({ s }: { s: Store }) {
   const game = s.game;
   const bots = s.bots;
   const [picked, setPicked] = useState<string>('');
   const [side, setSide] = useState<Side>('white');
   const suggested = bots?.suggested ?? '';
+  const coach = !!bots?.coach;
   useEffect(() => {
-    if (!picked && suggested) setPicked(suggested);
-  }, [picked, suggested]);
+    if (!picked && suggested) setPicked(coach ? COACH : suggested);
+  }, [picked, suggested, coach]);
 
   // the arrow keys step through the game
   useEffect(() => {
@@ -390,6 +529,8 @@ export function PlayView({ s }: { s: Store }) {
   const atEnd = game.focus === end;
   const turn = node.fen.split(' ')[1] === 'w' ? 'white' : 'black';
   const canMove = game.status === 'playing' && !game.thinking && atEnd && turn === game.you && !game.problem;
+  // a move lined up while the other side thinks (I22); one on the board when a mistake is offered back is dropped
+  const premove = setting(s, 'play.premoves', false) && game.status === 'playing' && atEnd && (canMove || game.thinking) ? { color: game.you, ply: movesMade(game), hold: !!game.offer } : undefined;
   const mini = picked.startsWith('mini:') ? bots.minis.find((m) => `mini:${m.id}` === picked) : undefined;
   const bot = bots.bots.find((b) => b.id === picked) ?? bots.bots.find((b) => b.id === suggested) ?? bots.bots[0];
   const figurine = setting(s, 'display.notation', 'figurine') === 'figurine';
@@ -398,7 +539,7 @@ export function PlayView({ s }: { s: Store }) {
     <main className="layout play">
       <aside className="pane pane-left">
         {idle ? (
-          <Picker bots={bots} picked={mini ? picked : (bot?.id ?? '')} onPick={setPicked} />
+          <Picker bots={bots} picked={mini || picked === COACH ? picked : (bot?.id ?? '')} onPick={setPicked} />
         ) : (
           <section className="pane-section grow">
             <header className="pane-head">
@@ -419,12 +560,15 @@ export function PlayView({ s }: { s: Store }) {
               interactive={canMove}
               movable={game.you}
               lastMove={node.from && node.to ? [node.from, node.to] : undefined}
-              coachShapes={[]}
+              // against the coach: the move it was asked to show (F10)
+              coachShapes={canMove && game.help?.arrow ? [{ from: game.help.arrow[0], to: game.help.arrow[1], style: 'good' }] : []}
               bestArrows={[]}
               hoverSquares={[]}
               coordinates={setting(s, 'display.coordinates', true)}
               theme={setting(s, 'display.boardTheme', 'brown')}
               resync={s.resync}
+              premove={premove}
+              onPremoveDropped={(why) => toast('info', why === 'held' ? 'Your premove was dropped: first decide about your last move.' : 'Your premove was no longer legal, so it was dropped.')}
               onMove={(from, to, promotion) => {
                 playTick();
                 send({ type: 'game', action: 'move', from, to, promotion });
@@ -445,7 +589,15 @@ export function PlayView({ s }: { s: Store }) {
         </div>
       </section>
 
-      {idle ? mini ? <MiniSetup mini={mini} bots={bots} /> : <Setup bots={bots} bot={bot} side={side} setSide={setSide} time={setting(s, 'play.timeControl', 'untimed')} /> : <GameSide game={game} atEnd={atEnd} />}
+      {!idle ? (
+        <GameSide s={s} game={game} atEnd={atEnd} />
+      ) : mini ? (
+        <MiniSetup mini={mini} bots={bots} />
+      ) : picked === COACH ? (
+        <CoachSetup s={s} bots={bots} side={side} setSide={setSide} time={setting(s, 'play.timeControl', 'untimed')} />
+      ) : (
+        <Setup bots={bots} bot={bot} side={side} setSide={setSide} time={setting(s, 'play.timeControl', 'untimed')} />
+      )}
     </main>
   );
 }

@@ -1,4 +1,4 @@
-// Analysing a whole game (features B3, B9; PLAN WP 5.3). Two passes:
+// Analysing a whole game (features B3, B9, B11; PLAN WP 5.3, 5.9). Three passes:
 //
 //   1. every position of the game once, a light search with one line: enough to label every move
 //      and to see where the winning chances fell;
@@ -6,11 +6,13 @@
 //      (FactService.checkMove: the deeper search, checked against Lichess when it has the
 //      position). That is the same judgement the badge on the board and the coach's sentence use,
 //      so a moment, its label and what the coach says about it cannot disagree (D54).
+//   3. with "not sure" on (B11), every other move near the line between two labels, again with the
+//      deeper search. A move the two searches disagree about has no label (core's settleLabel).
 //
 // Node-limited searches and the engine cache make the result repeat exactly, and a game that was
 // analysed before costs almost nothing the second time.
 
-import { describeMove, gradeGame, momentCandidates, mustPosition, parsePosition, pickMoments, sanToMove, summariseGame, tagGame, type Color, type EngineEval, type GameNumbers, type GamePly, type Moment, type MoveClock } from '@chess-coach/core';
+import { describeMove, gradeGame, momentCandidates, mustPosition, nearLine, parsePosition, pickMoments, sanToMove, settleLabel, summariseGame, tagGame, type Color, type EngineEval, type GameNumbers, type GamePly, type Moment, type MoveClock } from '@chess-coach/core';
 import type { EngineService } from './engine/service.ts';
 import type { FactService } from './facts-service.ts';
 
@@ -36,6 +38,8 @@ export type AnalyseRequest = {
   max: number;
   /** how many candidates the second pass looks at again, at most (0: no second pass) */
   confirm?: number;
+  /** look again at the moves near the line between two labels, and leave the ones the engine changes its mind about without one (B11) */
+  notSure?: boolean;
   /** the clock for each move of a live game (index 0: the first move), for the "played too fast" tag */
   clocks?: (MoveClock | undefined)[];
   /** positions the engine must not be asked about (fair play): index 0 is the start */
@@ -99,11 +103,17 @@ export class GameAnalyser {
     let confirmed = 0;
     // did the move make a threat of its own? ("it only works if they cooperate": asked for the candidates only)
     const ownThreat = new Map<GamePly, boolean>();
-    for (const ply of again) {
-      if (req.cancelled?.()) return null;
+    const confirm = async (ply: GamePly) => {
       const r = await this.facts.checkMove(ply.fenBefore, ply.san, req.you);
-      if (!r.legal) continue;
+      if (!r.legal) return;
       const judged = this.facts.knownLabel(ply.fenBefore, ply.san);
+      if (req.notSure && judged) {
+        settleLabel(ply, { judged, grade: r.grade }, r.source.by === 'lichess');
+        if (ply.unsure) {
+          this.facts.forgetLabel(ply.fenBefore, ply.san);
+          return;
+        }
+      }
       ply.grade = r.grade;
       if (judged) ply.judged = judged;
       ply.factId = r.factId;
@@ -111,6 +121,30 @@ export class GameAnalyser {
       ply.findable = r.findable;
       if (r.grade.playedDelta < 0 || r.grade.mateAllowed !== undefined) ownThreat.set(ply, await this.facts.hasThreatAfter(ply.fenAfter));
       confirmed++;
+    };
+    for (const ply of again) {
+      if (req.cancelled?.()) return null;
+      await confirm(ply);
+    }
+    // ---- pass 3: the other close calls (B11)
+    if (req.notSure) {
+      const closeCalls = plies.filter((p) => !again.includes(p) && nearLine(p, this.facts.thresholds));
+      const close = [...closeCalls];
+      const lookAgain = async () => {
+        for (let ply = close.shift(); ply; ply = close.shift()) {
+          if (req.cancelled?.()) return;
+          const second = await this.facts.lookAgain(ply.fenBefore, ply.san);
+          if (second) settleLabel(ply, second);
+          if (ply.unsure) this.facts.forgetLabel(ply.fenBefore, ply.san);
+        }
+      };
+      await Promise.all(Array.from({ length: AT_ONCE }, lookAgain));
+      // one of the owner's that the second look shows to be a slip after all: judged as the other candidates are
+      for (const ply of momentCandidates(closeCalls, req.you)) {
+        if (req.cancelled?.()) return null;
+        await confirm(ply);
+      }
+      if (req.cancelled?.()) return null;
     }
     // every slip gets its tag: the skipped step, and what happened on the board (WP 5.4)
     tagGame(plies, { clocks: req.clocks, ownThreat: (p) => ownThreat.get(p) });

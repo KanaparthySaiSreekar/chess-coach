@@ -1152,7 +1152,7 @@
     {
      "id": "G.hung.F17",
      "type": "best_move",
-     "text": "The strongest move would have been {m:Bb5+@G.hung.F17}: pieces are traded evenly. Why: it gives check; it moves your attacked bishop out of danger; it protects your pawn on {sq:d5}."
+     "text": "The strongest move would have been {m:Bb5+@G.hung.F17}: pieces are traded evenly. Why: it gives check; it moves your attacked bishop out of danger."
     }
    ]
   },
@@ -2116,7 +2116,7 @@
     {
      "id": "G.knightfork.F3",
      "type": "best_move",
-     "text": "Your strongest move is {m:Nc7+}: you win a rook (the line goes {m:Nc7+} {m:Kf8@G.knightfork.F3} {m:Nxa8@G.knightfork.F3}). After it you are winning. Why: it gives check; it protects your pawn on {sq:a2}; it deals with their threat."
+     "text": "Your strongest move is {m:Nc7+}: you win a rook (the line goes {m:Nc7+} {m:Kf8@G.knightfork.F3} {m:Nxa8@G.knightfork.F3}). After it you are winning. Why: it gives check."
     },
     {
      "id": "G.knightfork.F4",
@@ -2766,7 +2766,7 @@
     {
      "id": "G.puzzle-pin.F14",
      "type": "mate_in",
-     "text": "Your strongest move is {m:Rxa6+}: it forces checkmate in 2. Why: it gives check; it takes their rook on {sq:a6}; it protects your queen on {sq:c7}; it deals with their threat."
+     "text": "Your strongest move is {m:Rxa6+}: it forces checkmate in 2. Why: it gives check; it takes their rook on {sq:a6}."
     },
     {
      "id": "G.puzzle-pin.F15",
@@ -3027,7 +3027,7 @@
     {
      "id": "G.puzzle-hanging.F16",
      "type": "best_move",
-     "text": "Their strongest move would have been {m:Qb1+@G.puzzle-hanging.F16}: you win a queen for a rook and a knight. Why: it gives check; it protects their rook on {sq:e7}; it protects their pawn on {sq:f6}."
+     "text": "Their strongest move would have been {m:Qb1+@G.puzzle-hanging.F16}: you win a queen for a rook and a knight. Why: it gives check."
     }
    ]
   },
@@ -3135,7 +3135,7 @@
     {
      "id": "G.puzzle-mate2.F6",
      "type": "mate_in",
-     "text": "Your strongest move is {m:Qe8+}: it forces checkmate in 2. Why: it gives check; it protects your pawn on {sq:d4}."
+     "text": "Your strongest move is {m:Qe8+}: it forces checkmate in 2. Why: it gives check."
     },
     {
      "id": "G.puzzle-mate2.F7",
@@ -3160,7 +3160,7 @@
     {
      "id": "G.puzzle-mate2.F11",
      "type": "best_move",
-     "text": "Their strongest move would have been {m:Rc1+@G.puzzle-mate2.F11}: no material changes hands. Why: it gives check; it protects their queen on {sq:f8}; it protects their pawn on {sq:e6}."
+     "text": "Their strongest move would have been {m:Rc1+@G.puzzle-mate2.F11}: no material changes hands. Why: it gives check."
     }
    ]
   },
@@ -3310,7 +3310,7 @@
     {
      "id": "G.puzzle-trapped.F17",
      "type": "unsafe",
-     "text": "Their last move {m:Qxb7@G.puzzle-trapped.F17} was a serious mistake by them: it gives up their advantage. What it does manage: it takes your pawn on {sq:b7}; it attacks your knight on {sq:c6}."
+     "text": "Their last move {m:Qxb7@G.puzzle-trapped.F17} was a serious mistake by them: it makes a bad position worse. What it does manage: it takes your pawn on {sq:b7}; it attacks your knight on {sq:c6}."
     },
     {
      "id": "G.puzzle-trapped.F18",

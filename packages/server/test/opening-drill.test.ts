@@ -168,6 +168,11 @@ describe('the opening drill (WP 8.8)', () => {
     trainer.whyKnown(true);
     await expect.poll(() => trainer.view.status).toBe('right');
     expect(trainer.view.trap).toEqual({ kind: 'avoid', name: "Scholar's Mate" });
+    // nothing is due now; but the traps, when they are what was chosen, can always be practised (D14)
+    expect(trainer.next().ok).toBe(false);
+    trainer.setScope(null, undefined, true);
+    expect(trainer.next()).toEqual({ ok: true });
+    expect(trainer.view).toMatchObject({ status: 'ask', trap: { kind: 'avoid' } });
   });
 });
 
@@ -215,10 +220,12 @@ describe('drilling a big repertoire (WP 8.14, D11)', () => {
         id: rep,
         name: 'Réti',
         colour: 'white',
+        lines: 3,
+        learned: 0,
         chapters: [
-          { name: '1.Nf3 c5 2.b3', cards: 3, fresh: 3, due: 0 },
-          { name: '1.Nf3 Nf6 2.b3 g6', cards: 2, fresh: 2, due: 0 },
-          { name: '1.Nf3 d5 2.b3', cards: 2, fresh: 2, due: 0 },
+          { name: '1.Nf3 c5 2.b3', cards: 3, fresh: 3, due: 0, lines: 1, learned: 0 },
+          { name: '1.Nf3 Nf6 2.b3 g6', cards: 2, fresh: 2, due: 0, lines: 1, learned: 0 },
+          { name: '1.Nf3 d5 2.b3', cards: 2, fresh: 2, due: 0, lines: 1, learned: 0 },
         ],
       },
     ]);

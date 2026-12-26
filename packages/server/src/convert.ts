@@ -126,6 +126,11 @@ export class ConvertTrainer {
     return steps.filter((s) => s.by === you).length;
   }
 
+  /** When this go began: a retry keeps the chat (the view's `since`), but it is another go. */
+  get go(): number {
+    return this.startedAt;
+  }
+
   private begin(steps: Step[], again: boolean) {
     const item = this.item!;
     this.run++;
@@ -135,6 +140,7 @@ export class ConvertTrainer {
     this.view = {
       status: 'playing',
       id: item.id,
+      since: again && this.view.id === item.id ? this.view.since : this.startedAt,
       fen: last.fen,
       lastMove: last.lastMove,
       you: parsePosition(item.body.fen)!.turn,

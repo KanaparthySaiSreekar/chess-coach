@@ -24,7 +24,7 @@ import {
   type Color,
   type Role,
 } from './chess.ts';
-import { attackedBy, attackersOf, attacksSquare, captureGain, capturables, cctOf, materialChangeInWords, materialInWords, materialOf, type Capturable, type Cct, type PieceRef } from './attacks.ts';
+import { attackedBy, attackersOf, attacksSquare, captureGain, capturables, cctOf, destsBesidesCheck, materialChangeInWords, materialInWords, materialOf, type Capturable, type Cct, type PieceRef } from './attacks.ts';
 import type { NormalMove } from 'chessops/types';
 import { DEFAULT_THRESHOLDS, balanceInWords, classifyDrop, dropOf, flipScore, isLiveMove, winChance, type MoveClass, type Score, type Thresholds } from './winchance.ts';
 import { between } from 'chessops/attacks';
@@ -294,7 +294,8 @@ export function moveReasons(fenBefore: string, san: string, owner: Color, threat
   // the mover's pieces that could be taken for free: before the move, and after it
   const passBefore = passPosition(fenBefore);
   const lostBefore = passBefore ? capturables(mustPosition(passBefore)).filter((c) => c.net > 0) : [];
-  const lostAfter = new Set(capturables(after).filter((c) => c.net > 0).map((c) => c.piece.square));
+  // a check stops a capture for one move only: what they could take without it is still in danger
+  const lostAfter = new Set(capturables(after, true).filter((c) => c.net > 0).map((c) => c.piece.square));
   for (const c of lostBefore) {
     if (c.piece.square === info.from) {
       if (!lostAfter.has(info.to)) out.push({ tag: 'saves', text: `it moves ${my} attacked ${c.piece.role} out of danger` });
@@ -321,7 +322,13 @@ export function moveReasons(fenBefore: string, san: string, owner: Color, threat
   if (threatMove) {
     const t = anyToMove(after, threatMove);
     let stopped = false;
-    if (!t) stopped = true;
+    // a check puts the threat off by a move; it is dealt with only when it could not be played without the check either
+    const there = !t && after.isCheck() && passBefore ? anyToMove(mustPosition(passBefore), threatMove) : null;
+    if (there && 'from' in there) {
+      const same = after.board.get(there.from)?.color === after.turn && after.board.get(there.from)?.role === pos.board.get(there.from)?.role;
+      const playable = destsBesidesCheck(after).get(there.from)?.has(there.to);
+      stopped = !same || !playable || (/x/.test(threatMove) && (!after.board.get(there.to) || captureGain(after, there, after.ctx().checkers) <= 0));
+    } else if (!t) stopped = true;
     else {
       const ti = describeMove(after, t);
       if (/#/.test(threatMove)) stopped = !ti.mate;
@@ -538,7 +545,7 @@ export function gradeMove(input: GradeInput): GradeResult | null {
     else if (cls === 'inaccuracy') lost = missed;
     else if (bestOut.mate !== undefined && bestOut.mate > 0) lost = `you miss a forced checkmate in ${bestOut.mate}`;
     else if (bestOut.delta > playedOut.delta) lost = missed ?? 'you miss a much stronger move';
-    else lost = 'it gives up your advantage';
+    else lost = whatWent(winChance(bestLine.score));
   }
   return {
     cls,
@@ -563,6 +570,11 @@ export function gradeMove(input: GradeInput): GradeResult | null {
     bestScore: bestLine.score,
     playedScore,
   };
+}
+
+/** What a bad move gave up when no piece shows it, from the mover's winning chances before it: an advantage only when there was one. */
+function whatWent(before: number): string {
+  return before >= 58 ? 'it gives up your advantage' : before > 42 ? 'it gives up an equal position' : 'it makes a bad position worse';
 }
 
 /**
@@ -600,7 +612,7 @@ export function moveFacts(
     text = `${m} ${was} a serious mistake${byThem}: it allows checkmate in ${g.mateAllowed}${g.line[1] ? `, starting with ${tok.m(g.line[1], mainId)}` : ''}.`;
   } else if (g.cls === 'mistake' || g.cls === 'blunder') {
     type = g.playedDelta < 0 ? 'loses_material' : 'unsafe';
-    const lost = voice(g.lost ?? 'it gives up your advantage');
+    const lost = voice(g.lost ?? whatWent(winChance(g.bestScore)));
     // the board's label says blunder or mistake; the coach's words say the same thing without the badge
     const how = g.cls === 'blunder' ? 'a serious mistake' : 'a mistake';
     text = g.playedDelta < 0 ? `${m} ${was} ${how}${byThem}: ${lost}${reply}.` : `${m} ${was} ${how}${byThem}: ${lost}.`;

@@ -2,6 +2,7 @@
 // Pure board logic: no engine. Captures are always generated with the real rules, so a pinned
 // piece is never counted as a capturer.
 
+import { SquareSet } from 'chessops/squareSet';
 import type { NormalMove } from 'chessops/types';
 import {
   Chess,
@@ -45,12 +46,18 @@ export function attackersOf(pos: Chess, sq: Square, color: Color): PieceRef[] {
   return out.sort((a, b) => ORDER[a.role] - ORDER[b.role]);
 }
 
+/** Where each piece of the side to move could go if the pieces on `aside` gave no check: a check only puts a capture off by a move. */
+export function destsBesidesCheck(pos: Chess, aside: SquareSet = pos.ctx().checkers): ReturnType<Chess['allDests']> {
+  const ctx = pos.ctx();
+  return pos.allDests({ ...ctx, checkers: ctx.checkers.diff(aside) });
+}
+
 /** Legal captures by the side to move that land on `sq` (en passant excluded), cheapest attacker first. */
-function capturesOnto(pos: Chess, sq: Square): NormalMove[] {
+function capturesOnto(pos: Chess, sq: Square, aside?: SquareSet): NormalMove[] {
   const target = pos.board.get(sq);
   if (!target || target.color === pos.turn) return [];
   const out: { move: NormalMove; order: number }[] = [];
-  for (const [from, dests] of pos.allDests()) {
+  for (const [from, dests] of aside ? destsBesidesCheck(pos, aside) : pos.allDests()) {
     if (!dests.has(sq)) continue;
     const piece = pos.board.get(from);
     if (!piece) continue;
@@ -61,27 +68,30 @@ function capturesOnto(pos: Chess, sq: Square): NormalMove[] {
 }
 
 /** Best material result for the side to move from capturing on `sq` (it may decline: never below 0). */
-function exchangeBest(pos: Chess, sq: Square): number {
+function exchangeBest(pos: Chess, sq: Square, aside?: SquareSet): number {
   const target = pos.board.get(sq);
   if (!target) return 0;
-  const caps = capturesOnto(pos, sq);
+  const caps = capturesOnto(pos, sq, aside);
   if (!caps.length) return 0;
   const move = caps[0]!;
   const after = pos.clone();
   after.play(move);
-  const gain = ROLE_VALUE[target.role] + (move.promotion ? 8 : 0) - exchangeBest(after, sq);
+  const gain = ROLE_VALUE[target.role] + (move.promotion ? 8 : 0) - exchangeBest(after, sq, aside);
   return Math.max(0, gain);
 }
 
-/** Material result (in pawns) for the side to move if it plays this capture and both sides then trade sensibly on that square. */
-export function captureGain(pos: Chess, move: NormalMove): number {
+/**
+ * Material result (in pawns) for the side to move if it plays this capture and both sides then trade sensibly on that square.
+ * `aside`: pieces whose check does not count, for the capture or for any recapture after it.
+ */
+export function captureGain(pos: Chess, move: NormalMove, aside?: SquareSet): number {
   const target = pos.board.get(move.to);
   const mover = pos.board.get(move.from);
   let value = target ? ROLE_VALUE[target.role] : 0;
   if (!target && mover?.role === 'pawn' && move.to === pos.epSquare) value = 1;
   const after = pos.clone();
   after.play(move);
-  return value + (move.promotion ? ROLE_VALUE[move.promotion] - 1 : 0) - exchangeBest(after, move.to);
+  return value + (move.promotion ? ROLE_VALUE[move.promotion] - 1 : 0) - exchangeBest(after, move.to, aside);
 }
 
 export type Capturable = {
@@ -99,18 +109,20 @@ export type Capturable = {
 /**
  * Every enemy piece the side to move can legally capture, with the exchange result.
  * `net > 0` = "hanging": capturing wins material in the trade on that square.
+ * `besidesCheck`: also what it could take if it were not in check.
  */
-export function capturables(pos: Chess): Capturable[] {
+export function capturables(pos: Chess, besidesCheck = false): Capturable[] {
   const out: Capturable[] = [];
   const them = opposite(pos.turn);
+  const aside = besidesCheck ? pos.ctx().checkers : undefined;
   for (const [sq, p] of pos.board) {
     if (p.color !== them || p.role === 'king') continue;
-    const caps = capturesOnto(pos, sq);
+    const caps = capturesOnto(pos, sq, aside);
     if (!caps.length) continue;
     let best = -Infinity;
     let bestMove = caps[0]!;
     for (const m of caps) {
-      const g = captureGain(pos, m);
+      const g = captureGain(pos, m, aside);
       if (g > best) {
         best = g;
         bestMove = m;

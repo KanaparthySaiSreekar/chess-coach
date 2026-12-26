@@ -16,6 +16,8 @@ const KIND_WORDS: Record<string, string> = {
   convert: 'A won position to play out, from one of your games',
   trap: 'A trap',
   lesson: 'A lesson',
+  lesson_problem: 'A problem of a lesson',
+  model_game: 'A model game',
   endgame: 'An endgame position',
   course: 'A course item',
 };
@@ -28,6 +30,7 @@ export function itemTitle(item: ContentItem<unknown>): string {
   }
   const game = /^game:(\d+)#(\d+)$/.exec(item.source);
   const base = KIND_WORDS[item.type] ?? item.type;
+  if (item.type === 'lesson' || item.type === 'model_game') return `${base}: ${(item.body as { title: string }).title}`;
   if (game) return `${base} (move ${Math.ceil(Number(game[2]) / 2)})`;
   const puzzle = /^puzzle:(\S+)$/.exec(item.source);
   if (puzzle) return `${base} (${puzzle[1]})`;
@@ -52,7 +55,9 @@ export class ContentDesk {
 
   view(): ContentReviewView {
     const counts = this.db.contentCounts();
-    const rows = [...this.db.listContent({ status: 'quarantined', limit: 2000 }), ...this.db.listContent({ status: 'machine-verified', limit: 2000 }), ...this.db.listContent({ status: 'live', limit: LIVE_SHOWN })];
+    // a lesson's own problems are judged with it: they are neither listed nor counted by themselves
+    for (const p of this.db.contentKeys('lesson_problem')) if (counts[p.status]) counts[p.status]!--;
+    const rows = [...this.db.listContent({ status: 'quarantined', limit: 2000 }), ...this.db.listContent({ status: 'machine-verified', limit: 2000 }), ...this.db.listContent({ status: 'live', limit: LIVE_SHOWN })].filter((x) => (x.type as string) !== 'lesson_problem');
     const items: ContentRowView[] = rows.map((x) => this.row(x as ContentItem<unknown> & { id: number }));
     // a repertoire's lines that are live are listed with it even when they are older than the newest puzzles
     const shown = new Set(items.map((i) => i.id));
@@ -109,6 +114,7 @@ export class ContentDesk {
       repertoire: x.type === 'repertoire' ? (x.body as RepLine).repertoire : undefined,
       chapter: x.type === 'repertoire' ? (x.body as RepLine).chapter : undefined,
       book: x.type === 'repertoire' ? (x.body as RepLine).book : undefined,
+      strong: x.type === 'repertoire' ? (x.body as RepLine).strong : undefined,
       fixable: x.type === 'repertoire' && x.status === 'quarantined' && failing.length > 0,
     };
   }
@@ -118,8 +124,16 @@ export class ContentDesk {
     const item = this.db.getContent(id);
     if (!item || item.status !== 'machine-verified') return false;
     this.db.setContentStatus(id, 'live');
+    this.withItsProblems(item);
     this.db.logEvent('content_decision', { id, action: 'approve' });
     return true;
+  }
+
+  /** The problems written for a lesson go live with it: without them it would have holes in it. */
+  private withItsProblems(item: { type: string; body: unknown }) {
+    if (item.type !== 'lesson') return;
+    const mine = `lesson_problem:${(item.body as { id: string }).id}/`;
+    for (const p of this.db.contentKeys('lesson_problem')) if (p.key.startsWith(mine) && p.status !== 'live') this.db.setContentStatus(p.id, 'live');
   }
 
   /** The owner's yes to every waiting line of a repertoire at once, after the spot check. */
@@ -166,6 +180,7 @@ export class ContentDesk {
     if (!text) return { ok: false, reason: 'Say in a few words why you accept it: the note stays with it.' };
     this.db.setContentNote(id, text);
     this.db.setContentStatus(id, 'live');
+    this.withItsProblems(item);
     this.db.logEvent('content_decision', { id, action: 'accept', note: text, reasons: quarantineReasons(item) });
     return { ok: true };
   }

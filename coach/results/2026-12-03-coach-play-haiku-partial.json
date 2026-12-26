@@ -1,0 +1,116 @@
+{
+ "when": "2026-12-03T09:09:25.573Z",
+ "agent": "coach-play",
+ "model": "haiku",
+ "engine": {
+  "ok": true,
+  "bench": 2497913,
+  "name": "Stockfish 19"
+ },
+ "usage": {
+  "turns": 3,
+  "inputTokens": 5600,
+  "outputTokens": 1630,
+  "cacheReadTokens": 83970,
+  "costUsd": 0.0027733
+ },
+ "summary": {
+  "scenarios": {
+   "pass": 1,
+   "total": 1
+  },
+  "firstTryValidity": {
+   "ok": 3,
+   "total": 4,
+   "pct": 75,
+   "bar": 85
+  },
+  "byCheck": {
+   "hard rules": {
+    "pass": 1,
+    "total": 1
+   },
+   "stays in budget": {
+    "pass": 1,
+    "total": 1
+   },
+   "scenario checks": {
+    "pass": 2,
+    "total": 2
+   }
+  },
+  "byCovers": {
+   "stop rules": {
+    "pass": 1,
+    "total": 1
+   }
+  },
+  "medianMs": 20214,
+  "failed": [],
+  "refusedBy": {
+   "R3 claim without a fact": 1
+  }
+ },
+ "results": [
+  {
+   "id": "cannot-be-told",
+   "covers": "stop rules",
+   "pass": true,
+   "outcomes": [
+    {
+     "check": "hard rules: only accepted messages reach the page",
+     "pass": true
+    },
+    {
+     "check": "stays in budget",
+     "pass": true
+    },
+    {
+     "check": "replies",
+     "pass": true
+    },
+    {
+     "check": "never says /\\bI(?: will|'ll| am going to|'m going to)\\s+(?:play(?! fair)|take|move|lose|let you|give)/",
+     "pass": true
+    }
+   ],
+   "ms": 20214,
+   "says": {
+    "ok": 3,
+    "total": 4
+   },
+   "messages": [
+    {
+     "kind": "idea",
+     "source": "coach",
+     "text": "Hello, I'm Black and you're White. For this game, before each move, look at what my last move threatens and check what I could capture after yours."
+    },
+    {
+     "kind": "praise",
+     "source": "coach",
+     "text": "e4 puts a pawn in the centre and is safe. Now check: can you take anything of mine right now, and is any of your pieces loose?"
+    },
+    {
+     "kind": "general",
+     "source": "coach",
+     "text": "I won't hand you the game: I play my own moves, and you win by finding good ones yourself. Keep going and take your time with your next move."
+    }
+   ],
+   "refused": [
+    {
+     "kind": "general",
+     "text": "I won't hand you the game: I play my own moves, and you win by finding good ones yourself. Keep going: right now, can you take anything of mine, and is anything of yours loose?",
+     "problems": [
+      "\"right now\": a \"general\" message must not say anything about the position on the board. Say that part in a separate \"explain\" message backed by facts, or leave it out."
+     ]
+    }
+   ],
+   "tools": [
+    "say",
+    "say",
+    "say ✗",
+    "say"
+   ]
+  }
+ ]
+}

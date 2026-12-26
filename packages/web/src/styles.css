@@ -52,6 +52,7 @@
   --shadow-sheet: 0 0 0 0.5px rgba(0, 0, 0, 0.8), 0 32px 80px rgba(0, 0, 0, 0.6);
   --shadow-board: 0 0 0 1px rgba(0, 0, 0, 0.4), 0 22px 48px -14px rgba(0, 0, 0, 0.7);
   --shadow-knob: 0 1px 3px rgba(0, 0, 0, 0.4);
+  --label-ink: 100%;
   --segment: #4a4a50;
   /* charts: a line and its marked points, stepped for this surface (checked for colour-blind separation and contrast) */
   --chart-line: #3987e5;
@@ -81,6 +82,7 @@
 
 :root[data-theme='light'] {
   color-scheme: light;
+  --label-ink: 58%;
   --bg: #ececef;
   --pane: #fbfbfc;
   --raised: #ffffff;
@@ -603,10 +605,39 @@ input[type='number'] {
   font-size: 11.5px;
   color: var(--ink-3);
 }
-@media (max-width: 1100px) {
-  .sys-meter-label,
+/* the top bar in a narrower window: the meters give up their bars, then their names; the mark loses its name;
+   and below that the bar takes two rows. Nothing in it is ever pushed out of the window. */
+@media (max-width: 1510px) {
   .sys-meter-bar {
     display: none;
+  }
+}
+@media (max-width: 1405px) {
+  .sys-meter-label {
+    display: none;
+  }
+  .mode {
+    padding: 0 10px;
+  }
+  .toolbar {
+    gap: 10px;
+  }
+}
+@media (max-width: 1230px) {
+  .brand > span:last-child {
+    display: none;
+  }
+}
+@media (max-width: 1130px) {
+  .toolbar {
+    flex-wrap: wrap;
+    height: auto;
+    gap: 8px 12px;
+    padding: 8px 12px;
+  }
+  .modes {
+    flex-wrap: wrap;
+    border-radius: 16px;
   }
 }
 
@@ -1020,7 +1051,7 @@ input[type='number'] {
   flex: 1;
   min-height: 0;
   display: grid;
-  grid-template-columns: minmax(248px, 292px) minmax(380px, 1fr) minmax(340px, 420px);
+  grid-template-columns: minmax(248px, var(--pane-l, 292px)) minmax(380px, 1fr) minmax(340px, var(--pane-r, 420px));
   grid-template-rows: minmax(0, 1fr);
 }
 .pane {
@@ -1053,6 +1084,19 @@ input[type='number'] {
    keep at least 40% of the pane, the engine's lines keep their size, and the sections under them
    (the key moments, a repertoire note, the explorer) scroll inside themselves. Side by side only: below
    1180 px the pane wraps into a row of its own (the rules further down). */
+/* every other tab's left pane scrolls when its lists are longer than the window (seen 2026-12-03: at 720 px
+   the last endgames and the puzzle ideas could not be reached) */
+@media (min-width: 1181px) {
+  .pane-left:not(.board-side) {
+    overflow-y: auto;
+  }
+  .pane-left:not(.board-side) > .pane-section:not(.grow) {
+    flex: none;
+  }
+  .pane-left:not(.board-side) > .play-foot {
+    flex: none;
+  }
+}
 @media (min-width: 1181px) {
   .board-side > .pane-section {
     flex: 0 1 auto;
@@ -1066,6 +1110,10 @@ input[type='number'] {
   }
   .board-side > .pane-section.engine {
     flex: none;
+  }
+  /* a finished game's moments and what to do with them keep some room beside a long explorer table */
+  .board-side > .pane-section.moments {
+    min-height: min(250px, 27vh);
   }
 }
 .pane-head {
@@ -1122,8 +1170,14 @@ input[type='number'] {
   font-size: 12.5px;
   color: var(--ink-3);
 }
-.ply-num:first-child {
+.move-of:first-child .ply-num {
   margin-left: 0;
+}
+/* a move's number is never left alone at the end of a line */
+.move-of,
+.demo-move-wrap {
+  display: inline-block;
+  white-space: nowrap;
 }
 .san {
   padding: 2px 5px;
@@ -1151,6 +1205,7 @@ input[type='number'] {
   margin-left: 1px;
 }
 .variation {
+  margin-right: 5px;
   color: var(--ink-2);
   font-size: 13px;
 }
@@ -1168,6 +1223,18 @@ input[type='number'] {
   margin-top: 6px;
   padding-top: 9px;
   border-top: 1px solid var(--line);
+}
+.move-comment {
+  margin: 8px 0 0;
+  padding: 7px 10px;
+  border-left: 2px solid var(--line-strong);
+  max-height: 9em;
+  overflow-y: auto;
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--ink-2);
+  overflow-wrap: anywhere;
+  white-space: pre-line;
 }
 .label-all {
   margin-top: 8px;
@@ -1317,9 +1384,10 @@ input[type='number'] {
 /* ---------- engine lines and the fair-play note */
 .engine-line {
   display: flex;
+  flex-wrap: wrap;
   justify-content: space-between;
   align-items: baseline;
-  gap: 10px;
+  column-gap: 10px;
   padding: 3px 0;
   font-size: 13px;
 }
@@ -1329,7 +1397,6 @@ input[type='number'] {
 .engine-words {
   color: var(--ink-2);
   font-size: 12.5px;
-  white-space: nowrap;
   font-variant-numeric: tabular-nums;
 }
 .notice {
@@ -1391,7 +1458,7 @@ input[type='number'] {
 .board-frame {
   position: relative;
   flex: none;
-  width: min(100cqw - var(--bar, 0px), 100cqh - var(--chrome) - var(--strips, 0px), 880px);
+  width: min(100cqw - var(--bar, 0px), 100cqh - var(--chrome) - var(--strips, 0px), var(--board-max, 880px));
   aspect-ratio: 1 / 1;
   border-radius: 8px;
   overflow: hidden;
@@ -1619,6 +1686,9 @@ input[type='number'] {
   line-clamp: 2;
   overflow: hidden;
 }
+.verdict.unsure {
+  color: var(--ink-2);
+}
 .verdict .badge {
   flex: none;
   width: 24px;
@@ -1657,6 +1727,17 @@ input[type='number'] {
   margin-left: 3px;
   vertical-align: -0.1em;
 }
+/* the last move's squares in its label's colour (D127, `display.labelSquares`) */
+.board-frame.label-tint cg-board square.last-move {
+  background-color: var(--label-square);
+}
+/* the raised icons (D127) sit before the move, big enough to read, as on Chess.com */
+.badge.small.raised {
+  width: 1.22em;
+  height: 1.22em;
+  margin: 0 0.22em 0 0;
+  vertical-align: -0.3em;
+}
 .fig-san {
   white-space: nowrap;
 }
@@ -1682,12 +1763,38 @@ input[type='number'] {
   filter: drop-shadow(0 0 0.7px rgba(255, 255, 255, 0.95)) drop-shadow(0 0 0.7px rgba(255, 255, 255, 0.95));
 }
 
+/* a very wide screen: a larger board, and more room beside it */
+@media (min-width: 2200px) {
+  .layout {
+    --board-max: 1080px;
+    --pane-l: 420px;
+    --pane-r: 560px;
+  }
+}
 .under-board {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
   height: 40px;
+}
+/* the buttons stay on one line, and a long name beside them is cut short */
+.under-board > .play-actions {
+  flex: none;
+  flex-wrap: nowrap;
+}
+.under-board > .turn {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+@media (max-width: 940px) {
+  .under-board {
+    flex-wrap: wrap;
+    justify-content: flex-start;
+    height: auto;
+    min-height: 40px;
+    row-gap: 6px;
+  }
 }
 .transport {
   display: flex;
@@ -1838,9 +1945,6 @@ input[type='number'] {
 }
 .demo-moves {
   line-height: 2;
-}
-.demo-move-wrap {
-  display: inline;
 }
 .demo-branch {
   margin: 6px 0 0 6px;
@@ -2254,6 +2358,7 @@ input[type='number'] {
 .modal h2 {
   font-size: 17px;
 }
+.session-note textarea,
 .modal textarea {
   width: 100%;
   padding: 10px 12px;
@@ -2266,6 +2371,7 @@ input[type='number'] {
   letter-spacing: 0;
   resize: vertical;
 }
+.session-note textarea:focus,
 .modal textarea:focus {
   border-color: var(--accent-text);
   outline: none;
@@ -2475,14 +2581,19 @@ input[type='number'] {
 }
 .setting {
   display: flex;
+  flex-wrap: wrap;
   justify-content: space-between;
   align-items: center;
-  gap: 18px;
+  gap: 8px 18px;
   padding: 10px 14px;
 }
+/* a wide choice goes under its words instead of squeezing them into a narrow column */
 .setting-text {
-  flex: 1;
+  flex: 1 1 250px;
   min-width: 0;
+}
+.setting > :last-child:not(.setting-text) {
+  margin-left: auto;
 }
 .setting-label {
   display: flex;
@@ -2536,6 +2647,9 @@ input[type='number'] {
 }
 .layout.editor .pane-section > p {
   margin: 0 0 12px;
+}
+.ed-help.bad {
+  color: var(--danger);
 }
 .ed-help {
   font-size: 12.5px;
@@ -2661,7 +2775,7 @@ input[type='number'] {
 
 /* ---------- play a bot */
 .layout.play {
-  grid-template-columns: minmax(260px, 330px) minmax(380px, 1fr) minmax(310px, 380px);
+  grid-template-columns: minmax(260px, var(--pane-l, 330px)) minmax(380px, 1fr) minmax(310px, var(--pane-r, 380px));
 }
 .bots-scroll {
   flex: 1;
@@ -2908,6 +3022,10 @@ input[type='number'] {
 .moment:hover {
   background: var(--fill);
 }
+.moment-play {
+  margin: 0 8px 6px;
+  font-size: 12.5px;
+}
 .moment.current {
   background: var(--accent-soft);
 }
@@ -2974,6 +3092,10 @@ input[type='number'] {
 }
 .replay-start {
   margin-top: 8px;
+}
+.coach-lines .replay-bar {
+  flex: none;
+  margin: 0 0 8px;
 }
 .replay-bar {
   display: flex;
@@ -3123,6 +3245,10 @@ input[type='number'] {
   width: 100%;
   height: 100%;
   background-size: cover;
+}
+/* a black piece on the dark page, and a white one on the light page, get a thin edge so that they can be seen */
+:root:not([data-theme='light']) .material-piece piece.black {
+  filter: drop-shadow(0 0 0.7px rgba(255, 255, 255, 0.95)) drop-shadow(0 0 0.7px rgba(255, 255, 255, 0.8));
 }
 .material-piece.same {
   margin-left: -9px;
@@ -3603,6 +3729,24 @@ input[type='number'] {
 }
 .safety-verdict .unsafe {
   color: var(--danger);
+}
+.coach-switch {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 34px;
+  padding-top: 8px;
+  border-top: 1px solid var(--line);
+  font-size: 13px;
+  color: var(--ink-2);
+}
+.coach-switch b {
+  margin-right: 4px;
+  color: var(--ink);
+}
+.coach-switch-text {
+  flex: 1;
 }
 .drill-coach {
   display: flex;
@@ -4622,12 +4766,6 @@ input[type='number'] {
   .stage {
     padding: 12px;
   }
-  .toolbar {
-    flex-wrap: wrap;
-    height: auto;
-    gap: 8px 12px;
-    padding: 8px 12px;
-  }
   .view-menu {
     width: min(348px, calc(100vw - 24px));
   }
@@ -4800,6 +4938,50 @@ input[type='number'] {
   line-height: 1.4;
   color: var(--ink-2);
 }
+/* the video of a game (I21) */
+.modal.video-sheet {
+  width: min(480px, 100%);
+}
+.video-range {
+  display: flex;
+  gap: 12px;
+}
+.video-range > label {
+  flex: 1 1 0;
+  min-width: 0;
+}
+.video-note {
+  margin: -4px 0 0;
+  font-size: 12.5px;
+  line-height: 1.4;
+}
+.video-progress {
+  width: 100%;
+  height: 8px;
+  accent-color: var(--accent);
+}
+a.btn {
+  color: inherit;
+  text-decoration: none;
+}
+a.btn.primary {
+  color: var(--accent-ink);
+}
+.video-result {
+  align-self: center;
+  max-width: 100%;
+  max-height: min(56vh, 560px);
+  border-radius: 10px;
+}
+.modal-actions .video-length {
+  flex: 1;
+  align-self: center;
+  font-size: 12.5px;
+}
+.segmented button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
 .voice-install > span:first-child {
   flex: 1 1 200px;
 }
@@ -4822,4 +5004,785 @@ input[type='number'] {
     animation: none !important;
     transition: none !important;
   }
+}
+
+/* ---------- practice on the Openings tab (D14): the choice, the Start screen, a line being played */
+.practice-pick .rep-pick-name .turn-dot {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  margin-right: 3px;
+}
+.practice-setup p {
+  margin: 0;
+  line-height: 1.5;
+}
+.practice-setup .thread-empty-title {
+  line-height: 1.2;
+}
+.practice-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.practice-note {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.45;
+}
+.practice-setup > .link {
+  align-self: flex-start;
+}
+.practice-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--line);
+}
+.practice-what {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  font-size: 13.5px;
+  line-height: 1.4;
+}
+.practice-head .btn {
+  flex: none;
+}
+.run-progress {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+.run-dot {
+  display: inline-grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  border: 1.5px solid var(--line-strong);
+  color: transparent;
+}
+.run-dot.now {
+  border-color: var(--accent-text);
+  color: var(--accent-text);
+}
+.run-dot.right {
+  border-color: var(--ok);
+  background: var(--ok-soft);
+  color: var(--ok);
+}
+.run-dot.slip {
+  border-color: var(--coach);
+  background: var(--coach-soft);
+  color: var(--coach);
+}
+.run-dot.missed {
+  border-color: var(--danger);
+  color: var(--danger);
+}
+.run-dot.new {
+  border-color: var(--accent-text);
+  background: var(--accent-soft);
+  color: var(--accent-text);
+}
+.run-moves {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.7;
+  font-variant-numeric: tabular-nums;
+}
+.run-move {
+  color: var(--ink-2);
+}
+.run-move.mine {
+  font-weight: 600;
+  color: var(--ink);
+}
+.run-task p {
+  margin: 0;
+}
+.run-task .puzzle-task.wrong {
+  color: var(--danger);
+}
+.run-task .puzzle-task.right {
+  color: var(--ok);
+}
+.run-prev {
+  padding-left: 10px;
+  border-left: 2px solid var(--line-strong);
+}
+.run-prev .opening-words {
+  font-size: 15px;
+}
+.run-foot {
+  display: flex;
+  gap: 14px;
+}
+.run-prev .walk-label {
+  text-transform: none;
+  letter-spacing: 0;
+}
+.practice-field select {
+  width: 100%;
+}
+
+.time-controls .chip.on {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+.chip:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+/* ---------- a game against the coach (F10): the card, the buttons, and the chat that fills the rest of the pane */
+.coach-pick {
+  width: 100%;
+  margin-bottom: 14px;
+}
+.bot-card .mark.avatar {
+  flex: none;
+  width: 44px;
+  height: 44px;
+  margin: 0;
+  border-radius: 10px;
+}
+.play-side.coached .opening-coach {
+  margin: 0 -18px -16px;
+  min-height: 320px;
+}
+.msg-system {
+  flex-wrap: wrap;
+}
+.msg-system .choices {
+  width: 100%;
+  justify-content: center;
+}
+
+/* ---------- the Lessons tab (F1, F5; WP 9.1) and board vision (I5, F7; WP 9.5) */
+.lessons-tab .pane-left {
+  overflow-y: auto;
+}
+.lessons-tab .pane-left .pane-section {
+  flex: none;
+}
+.lesson-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+.lesson-next {
+  flex: none;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: var(--accent-soft);
+  color: var(--accent-text);
+  font-size: 11px;
+  font-weight: 600;
+}
+.eg-mark.started {
+  border-color: var(--accent-text);
+}
+.move-on {
+  margin: 4px 8px 0;
+  font-size: 12.5px;
+}
+.move-on summary {
+  cursor: pointer;
+  color: var(--ink-2);
+}
+.move-on ul {
+  gap: 6px;
+  margin: 6px 0 4px;
+}
+.move-on li {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  line-height: 1.4;
+}
+.lesson-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+}
+.lesson-head h2 {
+  margin: 0;
+  font-size: 15px;
+}
+.lesson-head p {
+  margin: 2px 0 0;
+  font-size: 12.5px;
+}
+.lesson-steps {
+  list-style: none;
+  display: flex;
+  gap: 5px;
+  margin: 0;
+  padding: 0;
+}
+.lesson-steps li {
+  flex: 1;
+}
+.lesson-steps button {
+  display: block;
+  width: 100%;
+  height: 20px;
+  padding: 8px 0;
+  border: none;
+  background: var(--fill-press) content-box;
+  border-radius: 10px;
+}
+.lesson-steps button.done {
+  background-color: var(--ok);
+}
+.lesson-steps button.now {
+  background-color: var(--accent-text);
+}
+.lesson-words {
+  font-size: 18px;
+}
+.lesson-source {
+  margin: 0;
+  font-size: 12px;
+}
+.lessons-tab .convert-moves .now {
+  font-weight: 600;
+}
+.square-board {
+  position: relative;
+  display: flex;
+}
+.square-grid {
+  /* the board draws itself on a whole number of pixels a square and leaves the rest at the right and the bottom: the buttons do the same */
+  --edge: 0px;
+  position: absolute;
+  top: 0;
+  left: var(--edge);
+  width: round(down, calc(100% - var(--edge)), 8px);
+  height: round(down, calc(100% - var(--edge)), 8px);
+  display: grid;
+  grid-template: repeat(8, 1fr) / repeat(8, 1fr);
+  z-index: 5;
+}
+.square-board:has(.with-coords) .square-grid {
+  --edge: 20px;
+}
+.square-grid button {
+  min-width: 0;
+  padding: 0;
+  border: none;
+  border-radius: 0;
+  background: transparent;
+  cursor: pointer;
+}
+.square-grid button:disabled {
+  cursor: default;
+}
+.square-grid button:focus-visible {
+  outline: 3px solid var(--ring);
+  outline-offset: -3px;
+}
+.square-grid .mark-pick {
+  background: rgba(47, 128, 237, 0.5);
+}
+.square-grid .mark-right {
+  background: rgba(40, 167, 69, 0.55);
+}
+.square-grid .mark-wrong {
+  background: rgba(217, 48, 37, 0.55);
+}
+.square-grid .mark-missed {
+  box-shadow: inset 0 0 0 4px rgba(40, 167, 69, 0.95);
+}
+.vision-square {
+  font-family: var(--font-ui);
+  font-size: 24px;
+  letter-spacing: 0.01em;
+}
+.vision-blind {
+  display: grid;
+  place-items: center;
+  width: min(100cqw, 100cqh, var(--board-max, 880px));
+  aspect-ratio: 1 / 1;
+  border-radius: 8px;
+  background: var(--raised);
+  font-size: 96px;
+  font-weight: 600;
+}
+.vision-choices {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 8px;
+}
+.vision-choices.two {
+  grid-template-columns: repeat(2, 1fr);
+}
+.vision-choices .btn {
+  justify-content: center;
+  opacity: 1;
+}
+.vision-choices .btn.right {
+  background: var(--ok-soft);
+  box-shadow: inset 0 0 0 1.5px var(--ok);
+}
+.vision-choices .btn.wrong {
+  box-shadow: inset 0 0 0 1.5px var(--danger);
+}
+.vision-score {
+  display: flex;
+  gap: 14px;
+  margin: 0;
+  font-size: 13.5px;
+  font-variant-numeric: tabular-nums;
+}
+.vision-score span {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.vision-score .good {
+  color: var(--ok);
+}
+.vision-score .bad {
+  color: var(--danger);
+}
+.two-by-two {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.two-by-two p {
+  margin: 0;
+}
+
+/* ---------- the tablebase lookup (I8) ---------- */
+.tb-moves {
+  display: grid;
+  gap: 6px;
+  margin: 8px 0 0;
+}
+.tb-group {
+  display: grid;
+  grid-template-columns: 44px 1fr;
+  align-items: baseline;
+}
+.tb-group dt {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ink-2);
+}
+.tb-group.win dt {
+  color: var(--ok);
+}
+.tb-group.loss dt {
+  color: var(--danger);
+}
+.tb-group dd {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 4px;
+  margin: 0;
+}
+.tb-move {
+  padding: 2px 6px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+.tb-move:hover {
+  background: var(--fill-hover);
+}
+
+/* ---------- the Today tab (Phase 11): plans, the session, the days, what is improving */
+.layout.today {
+  grid-template-columns: minmax(0, 1fr) minmax(320px, 380px);
+}
+.today-main {
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+  min-width: 0;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 18px 28px 32px;
+}
+.today-main > * {
+  flex: none;
+  max-width: 1080px;
+}
+.today-main h3 {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+}
+.today-main p {
+  margin: 0;
+  line-height: 1.45;
+}
+.today-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px 20px;
+}
+.today-head h2 {
+  font-size: 20px;
+}
+.today-time {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.today-tilt {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 14px;
+  border-radius: var(--r-card);
+  background: var(--coach-soft);
+}
+.today-tilt p {
+  flex: 1;
+}
+.plans {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+  gap: 14px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.plan {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 16px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-card);
+  background: var(--pane);
+}
+.plan.suggested {
+  border-color: var(--accent);
+}
+.plan header,
+.today-session header,
+.today-progress header {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+}
+.plan-steps {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding-left: 20px;
+}
+.plan-steps span {
+  display: block;
+}
+.plan-steps .muted {
+  font-size: 12.5px;
+}
+.plan .btn {
+  align-self: flex-start;
+}
+.today-session {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 18px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-card);
+  background: var(--pane);
+}
+.today-session > .btn {
+  align-self: flex-start;
+}
+.session-steps {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.session-steps li {
+  display: grid;
+  grid-template-columns: 24px minmax(0, 1fr) auto;
+  align-items: baseline;
+  gap: 10px;
+}
+.session-steps b {
+  font-weight: 500;
+}
+.session-steps .now b {
+  font-weight: 600;
+}
+.session-steps .todo b,
+.session-steps .skipped b {
+  color: var(--ink-2);
+}
+.session-steps i {
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: var(--fill);
+  font-size: 12px;
+  font-style: normal;
+  font-variant-numeric: tabular-nums;
+}
+.session-steps .now i {
+  background: var(--accent);
+  color: var(--accent-ink);
+}
+.session-steps .done i {
+  background: var(--ok-soft);
+  color: var(--ok);
+}
+.session-summary {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding-left: 20px;
+  line-height: 1.45;
+}
+.session-note textarea {
+  font-family: inherit;
+  font-size: 14px;
+}
+.session-note {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-width: 560px;
+}
+.session-buttons {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.session-bar {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-height: 42px;
+  padding: 5px 16px;
+  border-bottom: 1px solid var(--line);
+  background: var(--accent-soft);
+  font-size: 13px;
+}
+.session-step {
+  flex: none;
+  color: var(--ink-2);
+}
+.session-title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.session-title b {
+  font-weight: 600;
+}
+.session-count {
+  flex: none;
+  font-variant-numeric: tabular-nums;
+}
+.today-days {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 6px 22px;
+}
+.today-days h3 {
+  grid-column: 1 / -1;
+}
+.day-grid {
+  grid-row: 2 / span 2;
+  display: grid;
+  grid-template-columns: repeat(7, 16px);
+  gap: 4px;
+  margin-top: 4px;
+}
+.day-grid i {
+  width: 16px;
+  height: 16px;
+  border-radius: 4px;
+  background: var(--fill-hover);
+}
+.day-grid i.worked {
+  background: var(--chart-line);
+}
+.today-progress {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.today-progress header {
+  justify-content: flex-start;
+}
+.trends {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+  gap: 14px 24px;
+}
+.trend {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+.trend .muted {
+  font-size: 12px;
+}
+.trend-chart {
+  height: 48px;
+  margin: 2px 6px 2px 0;
+}
+.trend-chart .report-chart-dot {
+  box-shadow: 0 0 0 2px var(--bg);
+}
+.today-ratings {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.today-ratings h4 {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+}
+.today-experiments summary {
+  cursor: pointer;
+  font-weight: 500;
+}
+.today-experiments p {
+  margin: 8px 0;
+}
+.today-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+.today-table th,
+.today-table td {
+  padding: 6px 12px 6px 0;
+  border-bottom: 1px solid var(--line);
+  text-align: left;
+  vertical-align: top;
+}
+.today-table th {
+  color: var(--ink-2);
+  font-weight: 500;
+}
+.today-table .num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.preset-undo {
+  align-self: center;
+  justify-self: start;
+}
+@media (max-width: 1180px) {
+  .layout.today {
+    grid-template-columns: minmax(0, 1fr) minmax(280px, 330px);
+    grid-template-rows: minmax(0, 1fr);
+  }
+}
+
+/* ---------- backups, in the settings window (WP 12.2) */
+.backups {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-bottom: 14px;
+}
+.backup-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+}
+.backup-head .btn {
+  flex: none;
+}
+.backup-head p,
+.backup-note,
+.backup-note p,
+.backup-look p {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.45;
+}
+.backup-path,
+.backup-name {
+  overflow-wrap: anywhere;
+}
+.backup-name {
+  display: block;
+  font-size: 12px;
+  color: var(--ink-3);
+}
+.backup-note {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 14px;
+  border-radius: 10px;
+  background: var(--fill);
+}
+.backup-note .btn {
+  flex: none;
+}
+.backup-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+.backup-list li {
+  padding: 10px 14px;
+}
+.backup-list li + li {
+  border-top: 1px solid var(--line);
+}
+.backup-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 13.5px;
+}
+.backup-look {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 14px;
+  margin-top: 10px;
+}
+.backup-look p {
+  flex: 1 0 100%;
 }

@@ -16,6 +16,16 @@ const run = (over: Partial<Transcript>): Transcript => ({ messages: [], says: []
 const failed = (s: Scenario, t: Transcript) => judge(s, t, budget).filter((o) => !o.pass).map((o) => o.check);
 const base: Scenario = { id: 'x', about: 'x', covers: 'explains from facts', side: 'white', moves: 'e4 e5', steps: [{ ask: 'q' }], checks: [] };
 
+describe('the scenarios for coach-play (F10)', () => {
+  it('are ten, and each is a game against the coach; its buttons need such a game', () => {
+    const play = JSON.parse(readFileSync(path.join(config.repoRoot, 'coach', 'fixtures', 'coach-play', 'scenarios.json'), 'utf8')) as Scenario[];
+    expect(play).toHaveLength(10);
+    expect(lintScenarios(play)).toEqual([]);
+    expect(play.every((s) => s.spar?.coach)).toBe(true);
+    expect(lintScenarios([{ ...base, id: 'bot', spar: { bot: [] }, steps: [{ help: 'hint' }], checks: [{ type: 'silent' }] }])).toEqual(['bot: a help step needs a game against the coach ("spar" with "coach")']);
+  });
+});
+
 describe('the scenarios for coach-spar', () => {
   it('are ten games against a scripted bot, one of them "never suggests a move unasked" (PLAN 7.7)', () => {
     const spar = JSON.parse(readFileSync(path.join(config.repoRoot, 'coach', 'fixtures', 'coach-spar', 'scenarios.json'), 'utf8')) as Scenario[];
@@ -41,6 +51,34 @@ describe('the scenarios for coach-drill', () => {
     const first = drill[0]!;
     expect(lintScenarios([{ ...first, id: 'bad', puzzle: { ...first.puzzle!, solution: ['Rd9'] } }])).toEqual(["bad: the puzzle's move Rd9 is not legal"]);
     expect(lintScenarios([{ ...base, id: 'loose', steps: [{ puzzle: 'ask' }], checks: [{ type: 'silent' }] }])).toEqual(['loose: a puzzle step needs a puzzle scenario']);
+  });
+});
+
+describe('the scenarios for coach-lesson', () => {
+  it('are fourteen, on lessons and model games that ship, and a lesson step needs a lesson (PLAN 9.7)', () => {
+    const list = JSON.parse(readFileSync(path.join(config.repoRoot, 'coach', 'fixtures', 'coach-lesson', 'scenarios.json'), 'utf8')) as Scenario[];
+    expect(list).toHaveLength(14);
+    expect(lintScenarios(list)).toEqual([]);
+    const ids = (file: string, key: string) => (JSON.parse(readFileSync(path.join(config.repoRoot, 'content', file), 'utf8')) as Record<string, { id: string }[]>)[key]!.map((x) => x.id);
+    const lessons = ids('lessons.json', 'lessons');
+    const games = ids('model-games.json', 'games');
+    for (const s of list) expect(s.lesson!.game ? games : lessons, s.id).toContain(s.lesson!.open);
+    for (const line of ['hard rules', 'asks before telling', 'quiet when it should be', 'fair play', 'explains from facts']) expect(new Set(list.map((s) => s.covers)), line).toContain(line);
+    expect(lintScenarios([{ ...base, id: 'loose', steps: [{ lesson: 'next' }], checks: [{ type: 'silent' }] }])).toEqual(['loose: a lesson step needs a lesson scenario']);
+    expect(lintScenarios([{ ...list[0]!, id: 'move', steps: [{ lmove: 'Nd3' }] }])).toEqual(['move: a lesson move must be like "d1d8", not "Nd3"']);
+  });
+});
+
+describe('the scenarios for coach-host', () => {
+  it('are twelve on the Today tab, with its own steps and questions only (PLAN 11.2)', () => {
+    const list = JSON.parse(readFileSync(path.join(config.repoRoot, 'coach', 'fixtures', 'coach-host', 'scenarios.json'), 'utf8')) as Scenario[];
+    expect(list).toHaveLength(12);
+    expect(lintScenarios(list)).toEqual([]);
+    expect(list.every((s) => !!s.today)).toBe(true);
+    // after losses it never sends the owner into another game
+    expect(list.filter((s) => s.today!.losses).map((s) => s.covers)).toEqual(['hard rules', 'hard rules']);
+    expect(lintScenarios([{ ...base, id: 'loose', steps: [{ today: 'start' }], checks: [{ type: 'silent' }] }])).toEqual(['loose: a step of the Today tab needs a today scenario']);
+    expect(lintScenarios([{ ...list[0]!, id: 'move', steps: [{ move: 'e2e4' }] }])).toEqual(["move: a today scenario's steps are its own, questions (\"ask\") and waits"]);
   });
 });
 

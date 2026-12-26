@@ -179,7 +179,11 @@ export class EndgameTrainer {
     /** the chance behind random starts (seeded in tests) */
     random?: () => number;
     now?: () => Date;
+    /** hold a drawing move back once, and say when the moves run short (endgames.warnings) */
+    warn?: () => boolean;
   };
+  /** the move held back: the same move again is played */
+  private held = '';
 
   constructor(o: EndgameTrainer['o']) {
     this.o = o;
@@ -333,6 +337,7 @@ export class EndgameTrainer {
     this.view = {
       status: 'playing',
       id: item.id,
+      since: this.startedAt,
       position: this.positionView(),
       fen: item.body.fen,
       you: item.body.side,
@@ -392,11 +397,12 @@ export class EndgameTrainer {
     const options = legalMoves(pos).filter((m) => m.from === from && m.to === to);
     const mine = options.find((m) => m.promotion === (promotion ?? 'queen')) ?? options[0];
     if (!mine) return this.set({ tries: this.view.tries + 1 });
+    if (this.holdBack(mine, cur.fen)) return;
     this.push(mine);
     const after = mustPosition(mine.fenAfter);
     if (after.isCheckmate()) return this.finish('done', b.goal === 'mate' ? 'Checkmate. Well played.' : 'Checkmate: even better than the goal.');
     const run = this.run;
-    this.set({ busy: true, yourTurn: false, fen: mine.fenAfter, lastMove: [mine.from, mine.to], moves: this.moves() });
+    this.set({ busy: true, yourTurn: false, warning: undefined, fen: mine.fenAfter, lastMove: [mine.from, mine.to], moves: this.moves() });
     // the move that kept the goal, when the owner's did not: the engine's best from the position before (D33)
     const keptBy = async (): Promise<string | undefined> => {
       const before = await this.o.engine.analyse({ fen: cur.fen, nodes: this.o.nodes(), multipv: 1 });
@@ -407,7 +413,7 @@ export class EndgameTrainer {
     // a draw by the rules (stalemate, the same position three times, fifty moves) is known without a search
     const drawnNow = this.drawnBy(mine.fenAfter);
     if (drawnNow) {
-      if (b.goal === 'draw') return this.finish('done', `A draw: ${drawnNow}. Held.`);
+      if (b.goal === 'draw') return this.finish('done', `A draw: ${drawnNow.replace(/^draw: /, '')}. Held.`);
       const better = await keptBy();
       if (run !== this.run) return;
       return this.finish('thrown', `${mine.san} lets the win go: ${drawnNow}.`, better);
@@ -430,11 +436,47 @@ export class EndgameTrainer {
     const next = mustPosition(info.fenAfter);
     if (next.isCheckmate()) return this.finish('lost', `${info.san} is checkmate.`);
     const drawn = this.drawnBy(info.fenAfter);
-    if (drawn) return b.goal === 'draw' ? this.finish('done', `A draw: ${drawn}. Held.`) : this.finish('drawn', `A draw: ${drawn}.`);
+    if (drawn) return b.goal === 'draw' ? this.finish('done', `A draw: ${drawn.replace(/^draw: /, '')}. Held.`) : this.finish('drawn', `A draw: ${drawn.replace(/^draw: /, '')}.`);
     const made = this.ownerMoves();
     if (b.goal === 'draw' && made >= ENDGAME_HOLD_MOVES) return this.finish('done', `Held for ${made} moves: the draw is safe.`);
     if (b.goal !== 'draw' && made >= ENDGAME_MAX_MOVES) return this.finish('kept', `Still winning after ${made} moves, but not finished.`);
-    this.set({ busy: false, yourTurn: true, fen: info.fenAfter, lastMove: [info.from, info.to], moves: this.moves(), movesLeft: (b.goal === 'draw' ? ENDGAME_HOLD_MOVES : ENDGAME_MAX_MOVES) - made });
+    this.set({ busy: false, yourTurn: true, fen: info.fenAfter, lastMove: [info.from, info.to], moves: this.moves(), movesLeft: (b.goal === 'draw' ? ENDGAME_HOLD_MOVES : ENDGAME_MAX_MOVES) - made, note: this.shortNote() });
+  }
+
+  /**
+   * A move that would end the game as a draw while there is a win to play for is held back once, with a
+   * question about what makes it a draw (I8): the owner looks again, and may still play it.
+   */
+  private holdBack(mine: MoveInfo, fen: string): boolean {
+    if (!this.o.warn?.() || this.item!.body.goal === 'draw') return false;
+    const key = `${this.run}|${positionKey(fen)}|${mine.uci}`;
+    if (this.held === key) return false;
+    const after = mustPosition(mine.fenAfter);
+    if (after.isCheckmate()) return false;
+    const again = this.steps.filter((s) => positionKey(s.fen) === positionKey(mine.fenAfter)).length + 1;
+    const text = after.isStalemate()
+      ? `Wait. After ${mine.san}, is their king in check, and does it have a square to go to? Look again before you play it.`
+      : again >= 3
+        ? `Wait. ${mine.san} brings back the same position for the third time, and that is a draw. Is there another way forward?`
+        : after.isInsufficientMaterial()
+          ? `Wait. After ${mine.san}, is there still a piece left on the board that can give mate?`
+          : after.halfmoves >= 100
+            ? `Wait. ${mine.san} is the fiftieth move without a capture or a pawn move, and that is a draw.`
+            : undefined;
+    if (!text) return false;
+    this.held = key;
+    // the piece goes back to where it was: `tries` puts the page's board right
+    this.set({ warning: { san: mine.san, text }, tries: this.view.tries + 1 });
+    return true;
+  }
+
+  /** What to say when a win runs short of moves: the fifty-move rule, or the go's own limit. */
+  private shortNote(): string | undefined {
+    if (!this.o.warn?.() || this.item!.body.goal === 'draw') return undefined;
+    const quiet = Math.floor(mustPosition(this.steps[this.steps.length - 1]!.fen).halfmoves / 2);
+    if (quiet >= 30) return `${quiet} moves without a capture or a pawn move: at fifty it is a draw.`;
+    const left = ENDGAME_MAX_MOVES - this.ownerMoves();
+    return left <= 10 ? `Only ${left} of your moves left: each one should take squares away from their king.` : undefined;
   }
 
   resign() {
@@ -462,7 +504,7 @@ export class EndgameTrainer {
     this.showIdea = true;
     const at = this.steps[this.steps.length - 1]!;
     const left = (item.body.goal === 'draw' ? ENDGAME_HOLD_MOVES : ENDGAME_MAX_MOVES) - this.ownerMoves();
-    this.view = { ...this.view, status: 'playing', busy: false, yourTurn: true, fen: at.fen, lastMove: at.lastMove, moves: this.moves(), movesLeft: left, result: undefined, tries: this.view.tries + 1 };
+    this.view = { ...this.view, status: 'playing', busy: false, yourTurn: true, fen: at.fen, lastMove: at.lastMove, moves: this.moves(), movesLeft: left, result: undefined, warning: undefined, note: undefined, tries: this.view.tries + 1 };
     this.view.position = this.positionView();
     this.o.onChange();
   }

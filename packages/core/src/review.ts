@@ -8,10 +8,10 @@
 import { materialOf } from './attacks.ts';
 import { anyToMove, describeMove, mustPosition, parsePosition, sanToMove, type Color } from './chess.ts';
 import type { EngineEval, EngineLine, GradeResult, SkippedStep } from './facts.ts';
-import { labelMove, type Judged } from './labels.ts';
+import { BAD_LABELS, labelMove, type Judged } from './labels.ts';
 import type { Motif } from './motifs.ts';
 import { STEP_NAME, TACTICS, tagMistake, type Findable, type MistakeTag, type MoveClock } from './tags.ts';
-import { flipScore, winChance, type Score, type Thresholds } from './winchance.ts';
+import { DEFAULT_THRESHOLDS, flipScore, winChance, type Score, type Thresholds } from './winchance.ts';
 
 export type GamePly = {
   /** the move's place in the game, in half-moves: 1 is White's first move */
@@ -23,6 +23,8 @@ export type GamePly = {
   /** the label and the grade behind it; absent when the engine was not asked about this move */
   judged?: Judged;
   grade?: GradeResult | null;
+  /** the engine looked twice and gave two different answers: the move has no label (B11) */
+  unsure?: boolean;
   /** White's winning chances after the move, 0 to 100 (the review's chart) */
   whiteWin?: number;
   /** the facts the checked analysis gave for this move, once it has looked (for the coach to cite) */
@@ -95,6 +97,44 @@ export function gradeGame(input: GameInput): GamePly[] {
     fenBefore = info.fenAfter;
   }
   return out;
+}
+
+// ---------------------------------------------------------------- "not sure" (B11, WP 5.9)
+
+/** How close to the line between two labels a move has to be for the engine to look again, in points of winning chances. */
+export const NEAR_LINE = 2;
+
+/**
+ * What the board itself shows, which no second opinion hides (D47): material given away, or a forced
+ * mate the search has seen (a mate that was found is exact, not a guess).
+ */
+const boardShows = (g: GradeResult): boolean => g.givenAway >= 1 || g.mateAllowed !== undefined || (g.bestScore.mate ?? 0) > 0;
+
+/** Is a move's label a close call: near the line to another one, with nothing on the board that settles it? */
+export function nearLine(ply: GamePly, t: Thresholds = DEFAULT_THRESHOLDS, margin = NEAR_LINE): boolean {
+  const g = ply.grade;
+  if (!g || g.isBest || !ply.judged || boardShows(g)) return false;
+  return [t.inaccuracy, t.mistake, t.blunder].some((line) => Math.abs(g.drop - line) < margin);
+}
+
+/** What a label says about the move: which kind of slip, or that it was fine ("best" or "good" is not a change of mind). */
+const says = (j: Judged): string => (BAD_LABELS.has(j.label) ? j.label : 'fine');
+
+/**
+ * The engine has looked at a move again, deeper. The same answer: the label stands, now sure. Another
+ * answer: no label at all, unless the board shows what was lost, or the second look is `decisive`
+ * (Lichess's own deep analysis).
+ */
+export function settleLabel(ply: GamePly, again: { judged: Judged; grade: GradeResult | null }, decisive = false): void {
+  const first = ply.judged;
+  if (again.grade) ply.grade = again.grade;
+  if (decisive || !first || says(first) === says(again.judged) || (again.grade && boardShows(again.grade))) {
+    ply.judged = { ...again.judged, sure: true };
+    delete ply.unsure;
+    return;
+  }
+  delete ply.judged;
+  ply.unsure = true;
 }
 
 /** The slips that get a tag: a mistake, a blunder, a missed chance. */
@@ -284,12 +324,16 @@ export type GameNumbers = {
   steps: Partial<Record<SkippedStep, number>>;
   /** the owner's moves that were the engine's first choice or as good as it: the true positive a review opens with */
   strong: number;
+  /** moves the engine was not sure about, so they have no label (B11); absent when there are none */
+  unsure?: number;
 };
 
 export function summariseGame(plies: GamePly[], you: Color): GameNumbers {
-  const mine = plies.filter((p) => p.by === you && p.judged);
+  // a move the engine is not sure about was played like any other: it counts as a move, and as no slip
+  const mine = plies.filter((p) => p.by === you && (p.judged || p.unsure));
+  const unsure = mine.filter((p) => !p.judged).length;
   const graded = mine.filter((p) => p.grade);
-  const count = (label: string) => mine.filter((p) => p.judged!.label === label).length;
+  const count = (label: string) => mine.filter((p) => p.judged?.label === label).length;
   return {
     moves: mine.length,
     liveMoves: graded.filter((p) => p.grade!.live).length,
@@ -297,9 +341,10 @@ export function summariseGame(plies: GamePly[], you: Color): GameNumbers {
     mistakes: count('mistake'),
     inaccuracies: count('inaccuracy'),
     misses: count('miss'),
-    liveBlunders: graded.filter((p) => p.grade!.live && p.judged!.label === 'blunder').length,
-    piecesLost: graded.filter((p) => (p.judged!.label === 'blunder' || p.judged!.label === 'mistake') && p.grade!.givenAway >= 3).length,
-    strong: mine.filter((p) => ['best', 'excellent', 'great', 'brilliant'].includes(p.judged!.label)).length,
+    liveBlunders: graded.filter((p) => p.grade!.live && p.judged?.label === 'blunder').length,
+    piecesLost: graded.filter((p) => (p.judged?.label === 'blunder' || p.judged?.label === 'mistake') && p.grade!.givenAway >= 3).length,
+    strong: mine.filter((p) => !!p.judged && ['best', 'excellent', 'great', 'brilliant'].includes(p.judged.label)).length,
+    ...(unsure ? { unsure } : {}),
     steps: mine.reduce<Partial<Record<SkippedStep, number>>>((acc, p) => (p.tag ? { ...acc, [p.tag.step]: (acc[p.tag.step] ?? 0) + 1 } : acc), {}),
   };
 }

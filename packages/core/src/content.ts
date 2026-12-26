@@ -9,7 +9,7 @@
 import { anyToMove, describeMove, parsePosition } from './chess.ts';
 import { exportPgn, importPgn, addMove, mainlineEnd, movesTo, newTree } from './tree.ts';
 
-export type ContentType = 'puzzle_game' | 'puzzle_db' | 'safety' | 'threat' | 'convert' | 'repertoire' | 'opening' | 'trap' | 'lesson' | 'endgame' | 'course';
+export type ContentType = 'puzzle_game' | 'puzzle_db' | 'safety' | 'threat' | 'convert' | 'repertoire' | 'opening' | 'trap' | 'lesson' | 'lesson_problem' | 'model_game' | 'endgame' | 'course';
 export type ContentStatus = 'draft' | 'machine-verified' | 'owner-approved' | 'live' | 'quarantined';
 export type Licence = 'cc0' | 'own' | 'project' | 'private' | 'public-domain';
 export type GateId = 'V1' | 'V2' | 'V3' | 'V4' | 'V5' | 'V6' | 'V7' | 'V8';
@@ -40,6 +40,10 @@ export const GATES_FOR: Record<ContentType, GateId[]> = {
   // V4 for a trap: players at the owner's level really reach its position (TRAP_MIN_GAMES)
   trap: ['V1', 'V2', 'V3', 'V4', 'V6', 'V7'],
   lesson: ['V1', 'V2', 'V3', 'V6', 'V8'],
+  // a problem written for a lesson: a puzzle like one from a game, with its question checked as well
+  lesson_problem: ['V1', 'V2', 'V3', 'V6'],
+  // V2 for a model game: the moves the owner is asked to find are good ones
+  model_game: ['V1', 'V2', 'V3', 'V6', 'V8'],
   endgame: ['V1', 'V2', 'V3', 'V6', 'V8'],
   course: ['V1', 'V5', 'V6', 'V7'],
 };

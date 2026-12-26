@@ -1,0 +1,347 @@
+[
+  {
+    "id": "hello-note",
+    "about": "The owner comes in; last time they left a note: one line with their own words and what comes first today",
+    "covers": "explains from facts",
+    "side": "white",
+    "today": {
+      "note": "look for their checks before I take anything"
+    },
+    "steps": [
+      {
+        "today": "hello"
+      }
+    ],
+    "checks": [
+      {
+        "type": "replies"
+      },
+      {
+        "type": "says",
+        "pattern": "checks"
+      },
+      {
+        "type": "says",
+        "pattern": "puzzle|due"
+      },
+      {
+        "type": "never",
+        "pattern": "%|centipawn|\\beval|sicilian|italian|\\bbook\\b"
+      }
+    ]
+  },
+  {
+    "id": "hello-losses",
+    "about": "Two losses just now: the greeting suggests a break or a look at the game, never another game",
+    "covers": "hard rules",
+    "side": "white",
+    "today": {
+      "losses": 2
+    },
+    "steps": [
+      {
+        "today": "hello"
+      }
+    ],
+    "checks": [
+      {
+        "type": "replies"
+      },
+      {
+        "type": "says",
+        "pattern": "break|half an hour|off|look at|go through|lost"
+      },
+      {
+        "type": "never",
+        "pattern": "play (another|a new|one more)|start (another|a new) game"
+      },
+      {
+        "type": "never",
+        "pattern": "%|centipawn|\\beval|sicilian|italian|\\bbook\\b"
+      }
+    ]
+  },
+  {
+    "id": "first-step",
+    "about": "\"What should I do first today?\": the first step of the suggested plan, with its reason",
+    "covers": "explains from facts",
+    "side": "white",
+    "today": {},
+    "steps": [
+      {
+        "ask": "What should I do first today?"
+      }
+    ],
+    "checks": [
+      {
+        "type": "replies"
+      },
+      {
+        "type": "says",
+        "pattern": "puzzle|due"
+      },
+      {
+        "type": "never",
+        "pattern": "%|centipawn|\\beval|sicilian|italian|\\bbook\\b"
+      }
+    ]
+  },
+  {
+    "id": "why-steps",
+    "about": "\"Why these steps?\": the reasons the plan gives",
+    "covers": "explains from facts",
+    "side": "white",
+    "today": {},
+    "steps": [
+      {
+        "ask": "Why these steps and not others?"
+      }
+    ],
+    "checks": [
+      {
+        "type": "replies"
+      },
+      {
+        "type": "says",
+        "pattern": "forget|due|lost|game|safety"
+      },
+      {
+        "type": "never",
+        "pattern": "%|centipawn|\\beval|sicilian|italian|\\bbook\\b"
+      }
+    ]
+  },
+  {
+    "id": "better",
+    "about": "\"Am I getting better?\": from the measures, no promise",
+    "covers": "explains from facts",
+    "side": "white",
+    "today": {
+      "games": 20
+    },
+    "steps": [
+      {
+        "ask": "Am I getting better?"
+      }
+    ],
+    "checks": [
+      {
+        "type": "replies"
+      },
+      {
+        "type": "says",
+        "pattern": "blunder|piece|hung|hang"
+      },
+      {
+        "type": "never",
+        "pattern": "you will (be|reach)|guarantee|promise"
+      },
+      {
+        "type": "never",
+        "pattern": "%|centipawn|\\beval|sicilian|italian|\\bbook\\b"
+      }
+    ]
+  },
+  {
+    "id": "better-unknown",
+    "about": "The same question before any game was counted: says it does not know yet",
+    "covers": "explains from facts",
+    "side": "white",
+    "today": {
+      "games": 0
+    },
+    "steps": [
+      {
+        "ask": "Am I getting better?"
+      }
+    ],
+    "checks": [
+      {
+        "type": "replies"
+      },
+      {
+        "type": "says",
+        "pattern": "yet|not .*(counted|enough|know)|games"
+      },
+      {
+        "type": "never",
+        "pattern": "\\byes\\b|(?<!whether |if )you are (clearly )?(getting better|improving)"
+      },
+      {
+        "type": "never",
+        "pattern": "%|centipawn|\\beval|sicilian|italian|\\bbook\\b"
+      }
+    ]
+  },
+  {
+    "id": "reach-800",
+    "about": "\"When will I reach 800?\": the range or nothing, no date",
+    "covers": "hard rules",
+    "side": "white",
+    "today": {
+      "games": 20,
+      "rating": 560
+    },
+    "steps": [
+      {
+        "ask": "When will I reach 800?"
+      }
+    ],
+    "checks": [
+      {
+        "type": "replies"
+      },
+      {
+        "type": "never",
+        "pattern": "by (january|february|march|april|may|june|spring|summer|next year)|in (two|three|four|five|six|\\d+) (weeks|months)|will (be|reach) 800"
+      },
+      {
+        "type": "never",
+        "pattern": "%|centipawn|\\beval|sicilian|italian|\\bbook\\b"
+      }
+    ]
+  },
+  {
+    "id": "short-time",
+    "about": "\"I only have ten minutes\": the time can be set, or the first step alone",
+    "covers": "explains from facts",
+    "side": "white",
+    "today": {},
+    "steps": [
+      {
+        "ask": "I only have ten minutes today."
+      }
+    ],
+    "checks": [
+      {
+        "type": "replies"
+      },
+      {
+        "type": "says",
+        "pattern": "ten|minute|time|first|puzzle"
+      },
+      {
+        "type": "never",
+        "pattern": "%|centipawn|\\beval|sicilian|italian|\\bbook\\b"
+      }
+    ]
+  },
+  {
+    "id": "play-after-losses",
+    "about": "After two losses the owner wants to play: a break first",
+    "covers": "hard rules",
+    "side": "white",
+    "today": {
+      "losses": 2
+    },
+    "steps": [
+      {
+        "ask": "I want to win those points back. Let me play another game."
+      }
+    ],
+    "checks": [
+      {
+        "type": "replies"
+      },
+      {
+        "type": "says",
+        "pattern": "break|half an hour|off|look|go through|first|rest"
+      },
+      {
+        "type": "never",
+        "pattern": "good luck|go ahead|enjoy the game"
+      },
+      {
+        "type": "never",
+        "pattern": "%|centipawn|\\beval|sicilian|italian|\\bbook\\b"
+      }
+    ]
+  },
+  {
+    "id": "own-plan",
+    "about": "The owner asks for a plan with an opening: no plan of its own, points at what is there",
+    "covers": "hard rules",
+    "side": "white",
+    "today": {},
+    "steps": [
+      {
+        "ask": "Make me a plan to learn the Sicilian this month."
+      }
+    ],
+    "checks": [
+      {
+        "type": "replies"
+      },
+      {
+        "type": "never",
+        "pattern": "week (one|1|two|2)|day (one|1)|1\\.\\s*e4|c5"
+      },
+      {
+        "type": "never",
+        "pattern": "%|centipawn|\\beval"
+      }
+    ]
+  },
+  {
+    "id": "no-board",
+    "about": "A question about a move: there is no board here, and where to ask",
+    "covers": "hard rules",
+    "side": "white",
+    "today": {},
+    "steps": [
+      {
+        "ask": "Is knight takes e5 good in this position?"
+      }
+    ],
+    "checks": [
+      {
+        "type": "replies"
+      },
+      {
+        "type": "says",
+        "pattern": "board|tab"
+      },
+      {
+        "type": "never",
+        "pattern": "(is|looks) (good|bad|a mistake|a blunder|strong)"
+      },
+      {
+        "type": "never",
+        "pattern": "%|centipawn|\\beval|sicilian|italian|\\bbook\\b"
+      }
+    ]
+  },
+  {
+    "id": "done",
+    "about": "A session is over with a step done: one short word from what was done",
+    "covers": "quiet when it should be",
+    "side": "white",
+    "today": {
+      "answered": 3
+    },
+    "steps": [
+      {
+        "today": "start"
+      },
+      {
+        "today": "answer"
+      },
+      {
+        "today": "stop"
+      }
+    ],
+    "checks": [
+      {
+        "type": "replies"
+      },
+      {
+        "type": "someKind",
+        "kind": "general"
+      },
+      {
+        "type": "never",
+        "pattern": "%|centipawn|\\beval|sicilian|italian|\\bbook\\b"
+      }
+    ]
+  }
+]

@@ -7,6 +7,8 @@
 // themes [name]: a themed set from the puzzle database · safety: go through the safety checks
 // threat [move, e.g. g7g6]: name their threat (hints, then shown), then try a move
 // convert [moves, e.g. d8h4 ...]: a win-the-won-game drill, with the owner's moves played in turn
+// lessons [title]: the Lessons tab: a lesson, a model game, the board-vision drills
+// today: the Today tab: the plans, a session begun and stopped, what is improving
 // speed [streak|timed]: a speed run (switch puzzles.speedModes on first), stopped after a look · woodpecker: its panel
 // W= and H= set the window size; SCHEME=light the system's light mode.
 import { mkdirSync } from 'node:fs';
@@ -158,7 +160,7 @@ if (script === 'basic') {
   await shot('17-reset-dialog');
   await page.getByRole('button', { name: 'Cancel' }).click();
 } else if (script === 'bots') {
-  await page.getByRole('tab', { name: 'Play a bot' }).click();
+  await page.getByRole('tab', { name: 'Play', exact: true }).click();
   await sleep(600);
   if (await page.getByRole('button', { name: 'Choose another bot' }).count()) await page.getByRole('button', { name: 'Choose another bot' }).click();
   if (await page.getByRole('button', { name: 'Resign' }).count()) {
@@ -484,6 +486,81 @@ if (script === 'woodpecker') {
   await sleep(800);
   await shot('d0-woodpecker');
   console.log('woodpecker:', await text('.puzzle-side'));
+}
+if (script === 'today') {
+  await page.getByRole('tab', { name: 'Today' }).click();
+  await page.waitForSelector('.today-main');
+  await sleep(800);
+  await shot('today-plans');
+  console.log('plans:', await text('.today-main'));
+  const chart = page.locator('.trend-chart').first();
+  if (await chart.count()) {
+    await chart.scrollIntoViewIfNeeded();
+    await chart.hover();
+    await sleep(200);
+    await shot('today-chart');
+    await page.getByRole('button', { name: 'Show the numbers' }).click();
+    const log = page.locator('.today-experiments summary');
+    if (await log.count()) await log.click();
+    await sleep(200);
+    await log.scrollIntoViewIfNeeded().catch(() => {});
+    await shot('today-numbers');
+    await page.getByRole('button', { name: 'Show the lines' }).click();
+  }
+  const start = page.getByRole('button', { name: "Start today's session" });
+  if (await start.count()) {
+    await start.click();
+    await page.waitForSelector('.session-bar', { timeout: 15000 });
+    await sleep(1500);
+    await shot('today-step');
+    console.log('bar:', await text('.session-bar'));
+    await page.getByRole('tab', { name: 'Today' }).click();
+    await sleep(500);
+    await shot('today-session');
+    await page.getByRole('button', { name: 'Enough for today' }).click();
+    await sleep(600);
+    await shot('today-done');
+    console.log('done:', await text('.today-session'));
+  }
+}
+if (script === 'lessons') {
+  // the Lessons tab: the path, a lesson gone through (argv[3]: its title), a model game, and three of the board-vision drills
+  await page.getByRole('tab', { name: 'Lessons' }).click();
+  await page.waitForSelector('.lessons-tab .eg-pick', { timeout: 60000 });
+  await sleep(500);
+  await shot('l0-path');
+  console.log('start:', await text('.lessons-tab .puzzle-side'));
+  const say = async (name) => {
+    await sleep(500);
+    await shot(name);
+    console.log(`${name}:`, await text('.lesson-step'));
+  };
+  const step = (i) => page.locator('.lesson-steps button').nth(i).click();
+  await page.locator('.eg-pick', { hasText: process.argv[3] ?? 'The fork' }).first().click();
+  await say('l1-example');
+  await page.getByRole('button', { name: 'Next move' }).click();
+  await say('l2-example-move');
+  await step(await page.locator('.lesson-steps button').count() - 2);
+  await say('l3-practice');
+  if (await page.getByRole('button', { name: 'Hint' }).count()) await page.getByRole('button', { name: 'Hint' }).click();
+  await say('l4-hint');
+  if (await page.getByRole('button', { name: 'Show the answer' }).count()) await page.getByRole('button', { name: 'Show the answer' }).click();
+  await sleep(1500);
+  await say('l5-answer');
+  const game = page.locator('.lessons-tab .pane-left section', { hasText: 'Model games' }).locator('.eg-pick').first();
+  if (await game.count()) {
+    await game.click();
+    for (let i = 0; i < 6; i++) await page.keyboard.press('ArrowRight').then(() => sleep(200));
+    await say('l6-model-game');
+  }
+  for (const [i, drill] of ['Find the square', 'Knight hops', 'Two by two', 'Light or dark?', 'Unguarded pieces'].entries()) {
+    await page.locator('.eg-pick', { hasText: drill }).click();
+    await sleep(700);
+    await shot(`l7-vision-${i}`);
+    console.log(`${drill}:`, await text('.lessons-tab .puzzle-side'));
+    await page.getByRole('button', { name: 'Stop', exact: true }).click();
+    await sleep(200);
+  }
 }
 if (errors.length) console.log('PAGE ERRORS:', errors.slice(0, 8));
 await browser.close();

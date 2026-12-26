@@ -134,6 +134,7 @@ export class SafetyTrainer {
     this.view = {
       status: 'asking',
       id: item.id,
+      since: this.startedAt,
       fen: body.fen,
       you: parsePosition(body.fen)!.turn,
       question: body.question,

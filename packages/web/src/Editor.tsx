@@ -10,6 +10,7 @@ import type { Api } from '@lichess-org/chessground/api';
 import type { Key, Piece } from '@lichess-org/chessground/types';
 import { ArrowUpDown, Check, CircleAlert, Eraser, Hand, RotateCcw, ShieldCheck, Trash2 } from 'lucide-react';
 import { START_FEN, castlingOptions, checkSetup, epOptions, setupFen, setupParts, type CastlingRights, type Color } from '@chess-coach/core';
+import { offerPicture } from './picture.ts';
 import { PieceBox } from './San.tsx';
 import { send, setting, type Store } from './store.ts';
 import { Segmented } from './ui.tsx';
@@ -64,6 +65,7 @@ export function EditorView({ s, initialFen, initialOrientation, onClose }: { s: 
     });
     api.current = cg;
     const wrap = el.current;
+    const noPicture = offerPicture(wrap, cg);
     const ro = new ResizeObserver(() => cg.redrawAll());
     ro.observe(wrap);
     // with a piece or the eraser chosen, a press on a square places or removes instead of dragging
@@ -89,6 +91,7 @@ export function EditorView({ s, initialFen, initialOrientation, onClose }: { s: 
     return () => {
       wrap.removeEventListener('mousedown', press, { capture: true });
       wrap.removeEventListener('touchstart', press, { capture: true });
+      noPicture();
       ro.disconnect();
       cg.destroy();
       api.current = null;
@@ -115,6 +118,8 @@ export function EditorView({ s, initialFen, initialOrientation, onClose }: { s: 
     setCastling(parts.castling);
     setEp(parts.ep);
   };
+
+  const badFen = fenText !== null && fenText.trim() !== '' && !setupParts(fenText);
 
   const is = (t: Tool) => t.kind === tool.kind && (t.kind !== 'piece' || (tool.kind === 'piece' && t.color === tool.color && t.role === tool.role));
   const boardTheme = setting(s, 'display.boardTheme', 'brown');
@@ -200,7 +205,7 @@ export function EditorView({ s, initialFen, initialOrientation, onClose }: { s: 
       <section className="stage">
         <div className="board-stack">
           <div className="board-pair">
-            <div className={`board-frame theme-${boardTheme} editing${tool.kind === 'move' ? '' : ' placing'}`}>
+            <div className={`board-frame theme-${boardTheme} with-coords editing${tool.kind === 'move' ? '' : ' placing'}`}>
               <div ref={el} className="cg-wrap board" />
             </div>
           </div>
@@ -271,8 +276,8 @@ export function EditorView({ s, initialFen, initialOrientation, onClose }: { s: 
               onBlur={() => setFenText(null)}
               aria-describedby="ed-fen-help"
             />
-            <span className="ed-help" id="ed-fen-help">
-              Paste a FEN here to load it, or copy this one.
+            <span className={`ed-help${badFen ? ' bad' : ''}`} id="ed-fen-help" role="status">
+              {badFen ? 'This is not a FEN (the code for a position), so the board has not changed.' : 'Paste a FEN here to load it, or copy this one.'}
             </span>
           </div>
         </section>

@@ -381,7 +381,12 @@ export class GameLibrary {
 
   /** The owner's skill profile (features G2, G5): counted from the analysed slow games, pasted games of unknown speed included. */
   profile() {
-    return buildProfile(this.db.profileGames(['rapid', 'classical', 'daily', 'unknown']));
+    return buildProfile(this.profileGames());
+  }
+
+  /** The analysed games the profile and the progress lines are counted from: the slow ones (LEARNING §8). */
+  profileGames() {
+    return this.db.profileGames(['rapid', 'classical', 'daily', 'unknown']);
   }
 
   // ---------------------------------------------------------------- what the page shows

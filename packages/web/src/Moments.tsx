@@ -9,6 +9,7 @@
 import { useEffect, useState } from 'react';
 import type { Moment, MoveTree, ReviewView } from '@chess-coach/core';
 import { LABEL_NAME } from '@chess-coach/core';
+import { PlayFromDialog } from './PlayFrom.tsx';
 import { ReportSheet } from './Report.tsx';
 import { San } from './San.tsx';
 import { send, setting, type Store } from './store.ts';
@@ -83,9 +84,33 @@ function OwnReview({ s, review }: { s: Store; review: ReviewView }) {
   );
 }
 
+/** Where the replay is, and how to go on: beside the moments, and above the coach's lines while its board is showing. */
+export function ReplayBar({ replay }: { replay: NonNullable<ReviewView['replay']> }) {
+  return (
+    <div className="replay-bar" role="status">
+      <span className="replay-where">
+        {replay.phase === 'finished'
+          ? 'That was the last moment.'
+          : `Moment ${replay.index + 1} of ${replay.total}: ${replay.phase === 'asking' ? 'find a better move on the board' : replay.mode === 'worked' ? 'shown by the coach' : 'answered'}`}
+      </span>
+      <span className="replay-actions">
+        {replay.phase !== 'finished' && (
+          <button className="btn small" onClick={() => send({ type: 'replay', action: 'next' })}>
+            {replay.phase === 'asking' ? 'Skip it' : replay.index + 1 < replay.total ? 'Next moment' : 'Finish'}
+          </button>
+        )}
+        <button className="link" onClick={() => send({ type: 'replay', action: 'stop' })}>
+          {replay.phase === 'finished' ? 'Close' : 'Stop'}
+        </button>
+      </span>
+    </div>
+  );
+}
+
 export function KeyMoments({ s }: { s: Store }) {
   // hooks first: the early returns below must not change how many run
   const [showReport, setShowReport] = useState(false);
+  const [playFrom, setPlayFrom] = useState<string | null>(null);
   const st = s.state;
   if (!st?.game) return null;
   const review = s.review && s.review.gameId === st.game.id ? s.review : null;
@@ -101,6 +126,8 @@ export function KeyMoments({ s }: { s: Store }) {
   const replay = review?.replay;
   const item = (m: Moment, i: number) => {
     const id = nodeAt(st.tree, m.ply);
+    // the position before the move: where the owner gets to choose again (F11)
+    const before = nodeAt(st.tree, m.ply - 1);
     // while the owner is looking for a moment's better move, the list does not tell it or lead to it
     const open = !!replay && replay.phase === 'asking' && replay.index === i;
     const ahead = !!replay && replay.phase !== 'finished' && i > replay.index;
@@ -116,6 +143,11 @@ export function KeyMoments({ s }: { s: Store }) {
           {m.first && <span className="moment-first">Where the game first turned</span>}
           {yours.includes(m.ply) && <span className="moment-yours">You marked this move yourself</span>}
         </button>
+        {id && before && (!replay || replay.phase === 'finished') && (
+          <button className="link moment-play" onClick={() => setPlayFrom(before)} title="Play on against a bot or the coach, from the position before this move">
+            Play from here
+          </button>
+        )}
       </li>
     );
   };
@@ -137,37 +169,20 @@ export function KeyMoments({ s }: { s: Store }) {
         </p>
       )}
       {review?.status === 'skipped' && <p className="muted">{review.note}</p>}
-      {review?.status === 'done' &&
-        (review.moments.length ? <ol className="moment-list">{review.moments.map(item)}</ol> : <p className="muted">No key moments: none of your moves cost you anything while the game was still open.</p>)}
+      {/* what to do with a review comes before the list, so it is never below the fold of a short pane */}
       {review?.status === 'done' && review.moments.length > 0 && !replay && (
         <button className="btn wide replay-start" onClick={() => send({ type: 'replay', action: 'start' })} title="The coach puts each position on the board and you look for the better move">
           Go through {review.moments.length === 1 ? 'it' : 'them'} with the coach
         </button>
       )}
-      {replay && (
-        <div className="replay-bar" role="status">
-          <span className="replay-where">
-            {replay.phase === 'finished'
-              ? 'That was the last moment.'
-              : `Moment ${replay.index + 1} of ${replay.total}: ${replay.phase === 'asking' ? 'find a better move on the board' : replay.mode === 'worked' ? 'shown by the coach' : 'answered'}`}
-          </span>
-          <span className="replay-actions">
-            {replay.phase !== 'finished' && (
-              <button className="btn small" onClick={() => send({ type: 'replay', action: 'next' })}>
-                {replay.phase === 'asking' ? 'Skip it' : replay.index + 1 < replay.total ? 'Next moment' : 'Finish'}
-              </button>
-            )}
-            <button className="link" onClick={() => send({ type: 'replay', action: 'stop' })}>
-              {replay.phase === 'finished' ? 'Close' : 'Stop'}
-            </button>
-          </span>
-        </div>
-      )}
+      {replay && <ReplayBar replay={replay} />}
       {review?.status === 'done' && review.report && (
         <button className="btn wide report-open" onClick={() => setShowReport(true)} title="What went well, the takeaways, and a note for next time">
           The report: {review.report.takeaways.length === 0 ? 'nothing to fix' : `${review.report.takeaways.length} ${review.report.takeaways.length === 1 ? 'takeaway' : 'takeaways'}`}
         </button>
       )}
+      {review?.status === 'done' &&
+        (review.moments.length ? <ol className="moment-list">{review.moments.map(item)}</ol> : <p className="muted">No key moments: none of your moves cost you anything while the game was still open.</p>)}
       {review?.status === 'done' && review.puzzles?.state === 'making' && (
         <p className="muted moments-puzzles" role="status">
           <i className="spinner" /> Making puzzles from this game…
@@ -186,10 +201,12 @@ export function KeyMoments({ s }: { s: Store }) {
           {review.puzzles.ids.length === 1 ? 'Solve the puzzle from this game' : `Solve the ${review.puzzles.ids.length} puzzles from this game`}
         </button>
       )}
+      {playFrom && <PlayFromDialog s={s} node={playFrom} onClose={() => setPlayFrom(null)} />}
       {showReport && review?.report && <ReportSheet s={s} review={review} onClose={() => setShowReport(false)} />}
       {review?.status === 'done' && n && (
         <p className="moments-numbers">
           Your {plural(n.moves, 'move', 'moves')}: {slips.length ? slips.join(', ') : 'no blunders, mistakes or missed chances'}.
+          {!!n.unsure && (n.unsure === 1 ? ' The engine is not sure about one of them, so it has no label.' : ` The engine is not sure about ${n.unsure} of them, so they have no label.`)}
           {yours.length > 0 && review.moments.length > 0 && ` You marked ${plural(yours.length, 'move', 'moves')}; ${found === 0 ? 'none' : found} of them ${found === 1 ? 'is' : 'are'} among the key moments.`}
         </p>
       )}

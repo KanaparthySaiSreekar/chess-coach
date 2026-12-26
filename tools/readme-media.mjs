@@ -340,7 +340,7 @@ const settle = async (page, ms = 2500) => {
 };
 /** Out of a game against a bot, back on the roster (nothing happens when no game is on). */
 async function leaveGame(page) {
-  await page.getByRole('tab', { name: 'Play a bot' }).click();
+  await page.getByRole('tab', { name: 'Play', exact: true }).click();
   await sleep(500);
   if (await page.getByRole('button', { name: 'Resign' }).count()) {
     await page.getByRole('button', { name: 'Resign' }).click();
@@ -474,11 +474,11 @@ const scenes = {
   async bots({ page, hand, film, caption }) {
     const resume = film.pause();
     await home(page);
-    await caption('Play a bot', 'Eighteen Maia-3 bots, rated 600 to 2600, play the moves real people of that rating play.');
+    await caption('Play', 'Eighteen Maia-3 bots, rated 600 to 2600, play the moves real people of that rating play.');
     await hand.back();
     await resume();
     await sleep(600);
-    await hand.click(page.getByRole('tab', { name: 'Play a bot' }));
+    await hand.click(page.getByRole('tab', { name: 'Play', exact: true }));
     await sleep(1700);
     await hand.click(page.locator('.bot', { hasText: 'Pip' }));
     await sleep(900);
